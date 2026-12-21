@@ -114,7 +114,13 @@ def _list_campaign_picker_keyboard(lang: str) -> list:
 
 def show_campaign_picker(uid: int, chat_id: int) -> None:
     lang = engine.user_lang(uid)
-    rows = _list_campaign_picker_keyboard(lang)
+    try:
+        rows = _list_campaign_picker_keyboard(lang)
+    except Exception as exc:
+        log_event("campaign_picker_error", error=str(exc))
+        hint = "bảng mary_* chưa tồn tại — hãy chạy sql/little_mary.sql trên Supabase" if "mary_" in str(exc) else str(exc)[:200]
+        tg.send_msg(chat_id, f"⚠️ Chưa đọc được dữ liệu chiến dịch.\n{hint}")
+        return
     if not rows:
         tg.send_msg(chat_id, t(lang, "dash.no_campaign"), [[tg.btn(t(lang, "common.menu"), "menu")]])
         return
@@ -1517,6 +1523,12 @@ def handle_update(update: dict) -> None:
                 handle_private_message(msg)
     except Exception as exc:
         log_event("update_error", update_id=update.get("update_id"), error=str(exc))
+        try:
+            chat = ((update.get("message") or {}).get("chat") or {}).get("id")
+            if chat and update.get("message"):
+                tg.send_msg(chat, "⚠️ Little Mary gặp lỗi xử lý. Kiểm tra log Vercel (update_error) hoặc chạy sql/little_mary.sql nếu thiếu bảng.")
+        except Exception:
+            pass
     finally:
         log_event(
             "update_done",
