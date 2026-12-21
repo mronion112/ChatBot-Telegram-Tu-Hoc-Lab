@@ -4,13 +4,20 @@ TG_TIMEOUT = 12
 
 
 def tg_call(method: str, payload: dict, timeout: int = TG_TIMEOUT) -> dict | None:
+    from .core import TG_API as _tg_api
+
+    if not _tg_api or _tg_api.endswith("/bot"):
+        log_event("telegram_token_missing", method=method,
+                  hint="TELEGRAM_BOT_TOKEN trong env Vercel dang rong hoac chua redeploy")
+        return None
     try:
-        r = HTTP.post(f"{TG_API}/{method}", json=payload, timeout=timeout)
+        r = HTTP.post(f"{_tg_api}/{method}", json=payload, timeout=timeout)
         data = r.json()
         if not data.get("ok"):
             desc = str(data.get("description", ""))
             if "message is not modified" not in desc:
-                log_event("telegram_error", method=method, description=desc[:300])
+                log_event("telegram_error", method=method, http_status=r.status_code,
+                          description=desc[:300])
             return None
         return data.get("result")
     except Exception as exc:
