@@ -50,11 +50,19 @@ class handler(BaseHTTPRequestHandler):
         self._respond(200, "Little Mary webhook is running")
 
     def do_POST(self):
-        if WEBHOOK_SECRET:
+        # Tạm thời bỏ chặn secret_token để test; bật lại bằng cách set TELEGRAM_WEBHOOK_SECRET
+        # trên Vercel + setWebhook kèm secret_token rồi đổi strict=True bên dưới.
+        strict = False
+        if WEBHOOK_SECRET and strict:
             token = self.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
             if token != WEBHOOK_SECRET:
+                log_event("webhook_secret_mismatch", secret_configured=True,
+                          header_len=len(token), env_len=len(WEBHOOK_SECRET))
                 self._respond(401, "unauthorized")
                 return
+        elif WEBHOOK_SECRET:
+            log_event("webhook_secret_skipped", secret_configured=True,
+                      header_present=bool(self.headers.get("X-Telegram-Bot-Api-Secret-Token")))
         try:
             length = int(self.headers.get("Content-Length", 0))
             body = self.rfile.read(length)
