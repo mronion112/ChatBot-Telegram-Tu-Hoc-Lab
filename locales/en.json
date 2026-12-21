@@ -250,5 +250,16 @@
   "misc.invalid_data": "Invalid data.",
   "misc.no_campaign_selected": "No campaign selected. Tap 📂 Change campaign/class.",
   "misc.unknown_action": "Invalid or expired action.",
-  "misc.locked": "This action is being processed, please wait."
+  "misc.locked": "This action is being processed, please wait.",
+  "help_btn": "📖 Quick guide",
+  "help_title": "📖 How does Little Mary work?",
+  "help_body": "1️⃣ Add the bot to a group and send any message — I'll register the group.\n2️⃣ Open ⚙️ Settings: set the group link and start date.\n3️⃣ Tap 🧪 Simulate 7 days to preview reports, badges and leaderboard.\n4️⃣ When happy, tap 🚀 Switch to LIVE to start scoring for real.\n\n📌 Every night at 23:59 I send private reports to students and the badge draft to you.\n📌 The bot never posts in the group — you copy the draft and post it yourself.",
+  "help_student": "📖 How to join:\n1️⃣ Finish the 5 short questions after /start.\n2️⃣ Each day: get a suggestion → report your plan → practice → post in the group.\n3️⃣ At 23:59 I send you a private report.\n\n💡 Only posts in the group are scored. You can change reminder time, bottleneck and language in the dashboard.",
+  "dash.next_title": "➡️ Next step:",
+  "dash.next_link": "🔗 No group link yet — add it in ⚙️ Settings so the 23:45 button opens the group.",
+  "dash.next_start": "📅 No start date yet — set Day 1 in ⚙️ Settings.",
+  "dash.next_demo": "🧪 Haven't tried the simulation — tap Simulate 7 days first.",
+  "dash.next_live": "🚀 Still in test mode — switch to LIVE in ⚙️ Settings when ready.",
+  "dash.next_ready": "✅ Everything is ready! Have a great challenge.",
+  "dash.live_badge": "🚀 LIVE"
 }

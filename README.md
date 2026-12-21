@@ -92,10 +92,11 @@ Hỗ trợ **vi / en / ru** (tiếng Việt mặc định, fallback vi). Đổi 
 - 📊 **BXH & Chuỗi (7 ngày)** — xếp hạng đồng hạng 1, 2, 2, 4
 - 🆘 **Khiếu báo cáo sót** — hàng chờ khiếu nại + ✅ Đã kiểm tra
 - 🧪 **Mô phỏng 7 ngày (Demo)** — chỉ ở Sandbox
-- ⚙️ **Cài đặt** · 📂 **Đổi chiến dịch/lớp** (`cd:<chat_id>`) · 🔄 **Làm mới**
+- ⚙️ **Cài đặt** · 📂 **Đổi chiến dịch/lớp** (`cd:<chat_id>`) · 📖 **Hướng dẫn nhanh** · 🔄 **Làm mới**
+- Dashboard tự hiển thị **➡️ Bước tiếp theo** còn thiếu (đặt link nhóm, chọn ngày bắt đầu, chạy mô phỏng, chuyển LIVE).
 
 **Giáo viên — Cài đặt:**
-- 🇻🇳/🇬🇧/🇷🇺 đổi ngôn ngữ · 🧪/🚀 chuyển SANDBOX/LIVE (có xác nhận) · 🔗 đặt link nhóm · 📅 đặt ngày bắt đầu = hôm nay · 🤖 Little Mary+ · ⬅️ quay lại
+- 🇻🇳/🇬🇧/🇷🇺 đổi ngôn ngữ · 🧪/🚀 chuyển SANDBOX/LIVE (có xác nhận) · 🔗 đặt link nhóm · 📅 đặt ngày bắt đầu = hôm nay · 🤖 Little Mary+ · 📖 Hướng dẫn nhanh · ⬅️ quay lại
 
 **Little Mary+ (AI):**
 - ✅ Bật / ⏸️ Tắt · 🔑 Nhập API key DeepSeek (lưu server-side, tin nhắn chứa key bị xóa ngay) · 🗑️ Xóa API key
@@ -108,7 +109,7 @@ Hỗ trợ **vi / en / ru** (tiếng Việt mặc định, fallback vi). Đổi 
 4. Chọn giờ nhắc (0–23, GMT+7) hoặc ✏️ giờ khác
 
 **Học viên — Bảng điều khiển:**
-- 📝 Đổi giờ nhắc · 🎯 Đổi nút thắt · 🌐 Ngôn ngữ · 📊 Điểm & chuỗi · 🆘 Báo cáo của mình bị sót · 🤖 Little Mary+
+- 📝 Đổi giờ nhắc · 🎯 Đổi nút thắt · 🌐 Ngôn ngữ · 📊 Điểm & chuỗi · 🆘 Báo cáo của mình bị sót · 🤖 Little Mary+ · 📖 Hướng dẫn nhanh
 
 **Học viên — Hằng ngày (DM):**
 - Tin nhắc theo giờ: **✅ Mình sẽ làm theo Playbook** · **✏️ Mình muốn điều chỉnh**

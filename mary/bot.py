@@ -122,8 +122,13 @@ def show_campaign_picker(uid: int, chat_id: int, lang: str | None = None) -> Non
         tg.send_msg(chat_id, f"⚠️ Chưa đọc được dữ liệu chiến dịch.\n{hint}")
         return
     if not rows:
-        tg.send_msg(chat_id, t(lang, "dash.no_campaign"), [[tg.btn(t(lang, "common.menu"), "menu")]])
+        tg.send_msg(
+            chat_id,
+            t(lang, "dash.no_campaign"),
+            [[tg.btn(t(lang, "help_btn"), "help"), tg.btn(t(lang, "common.menu"), "menu")]],
+        )
         return
+    rows.append([tg.btn(t(lang, "help_btn"), "help")])
     tg.send_msg(chat_id, t(lang, "dash.pick_campaign"), rows)
 
 
@@ -143,6 +148,16 @@ def staff_dashboard(uid: int, chat_id: int, msg_id: int | None = None, lang: str
         if engine.is_day_closed(int(campaign["id"]), vn_today()):
             day_line += "\n" + t(lang, "dash.day_closed", day=day)
     mode = t(lang, "dash.mode.live") if campaign.get("status") == "live" else t(lang, "dash.mode.sandbox")
+    next_lines = [t(lang, "dash.next_title")]
+    if not campaign.get("group_link"):
+        next_lines.append(t(lang, "dash.next_link"))
+    if not campaign.get("start_date"):
+        next_lines.append(t(lang, "dash.next_start"))
+    if campaign.get("status") == "sandbox" and not campaign.get("closed"):
+        next_lines.append(t(lang, "dash.next_demo"))
+        next_lines.append(t(lang, "dash.next_live"))
+    if len(next_lines) == 1:
+        next_lines.append(t(lang, "dash.next_ready"))
     text = "\n".join(
         [
             t(lang, "dash.title"),
@@ -151,6 +166,8 @@ def staff_dashboard(uid: int, chat_id: int, msg_id: int | None = None, lang: str
             day_line,
             t(lang, "dash.mode", mode=mode),
             t(lang, "dash.lang", lang=lang_label(lang)),
+            "",
+            *next_lines,
         ]
     )
     keyboard = [
@@ -160,6 +177,7 @@ def staff_dashboard(uid: int, chat_id: int, msg_id: int | None = None, lang: str
     if campaign.get("status") == "sandbox" and not campaign.get("closed"):
         keyboard.append([tg.btn(t(lang, "dash.demo"), "demo")])
     keyboard.append([tg.btn(t(lang, "dash.settings"), "settings"), tg.btn(t(lang, "dash.pick_class"), "pick_class")])
+    keyboard.append([tg.btn(t(lang, "help_btn"), "help")])
     if msg_id:
         if not tg.edit_msg(chat_id, msg_id, text, keyboard):
             tg.send_msg(chat_id, text, keyboard)
@@ -185,7 +203,7 @@ def student_dashboard(uid: int, chat_id: int, user: dict | None = None) -> None:
         [tg.btn(t(lang, "stu.hour"), "stu_hour"), tg.btn(t(lang, "stu.bn"), "stu_bn")],
         [tg.btn(t(lang, "stu.lang"), "stu_lang"), tg.btn(t(lang, "stu.stats"), "stu_stats")],
         [tg.btn(t(lang, "stu.appeal"), "appeal_start")],
-        [tg.btn(t(lang, "settings.ai_btn"), "ai_menu")],
+        [tg.btn(t(lang, "settings.ai_btn"), "ai_menu"), tg.btn(t(lang, "help_btn"), "help")],
     ]
     tg.send_msg(chat_id, text, keyboard)
 
@@ -231,7 +249,7 @@ def show_settings(uid: int, chat_id: int, msg_id: int | None = None) -> None:
             tg.btn(t(lang, "settings.set_start_btn"), "set_start"),
         ])
     keyboard.append([tg.btn(t(lang, "settings.ai_btn"), "ai_menu")])
-    keyboard.append([tg.btn(t(lang, "common.back"), "menu")])
+    keyboard.append([tg.btn(t(lang, "help_btn"), "help"), tg.btn(t(lang, "common.back"), "menu")])
     if msg_id:
         if not tg.edit_msg(chat_id, msg_id, text, keyboard):
             tg.send_msg(chat_id, text, keyboard)
@@ -941,6 +959,16 @@ def handle_callback(cb: dict) -> None:
             return
         if head == "open_group_hint":
             tg.answer_cb(cb_id, t(lang, "settings.set_link_prompt"), alert=True)
+            return
+        if head == "help":
+            tg.answer_cb(cb_id)
+            is_teacher = engine.is_teacher(uid)
+            text = t(lang, "help_title") + "\n\n" + t(lang, "help_body" if is_teacher else "help_student")
+            kb = [[tg.btn(t(lang, "common.back"), "menu")]]
+            if is_teacher and msg_id:
+                tg.edit_msg(chat_id, msg_id, text, kb)
+            else:
+                tg.send_msg(chat_id, text, kb)
             return
 
         # ---------- staff-only callbacks ----------

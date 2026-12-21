@@ -250,5 +250,16 @@
   "misc.invalid_data": "Dữ liệu không hợp lệ.",
   "misc.no_campaign_selected": "Chưa chọn chiến dịch. Hãy bấm 📂 Đổi chiến dịch/lớp.",
   "misc.unknown_action": "Thao tác không hợp lệ hoặc đã cũ.",
-  "misc.locked": "Thao tác này đang được xử lý, vui lòng chờ."
+  "misc.locked": "Thao tác này đang được xử lý, vui lòng chờ.",
+  "help_btn": "📖 Hướng dẫn nhanh",
+  "help_title": "📖 Little Mary dùng thế nào?",
+  "help_body": "1️⃣ Thêm bot vào nhóm và gửi 1 tin bất kỳ — mình sẽ tự ghi nhận nhóm.\n2️⃣ Vào ⚙️ Cài đặt: đặt link nhóm và chọn ngày bắt đầu.\n3️⃣ Bấm 🧪 Mô phỏng 7 ngày để xem thử báo cáo, danh hiệu, bảng xếp hạng.\n4️⃣ Khi đã hài lòng, bấm 🚀 Chuyển sang LIVE để bắt đầu tính điểm thật.\n\n📌 Mỗi tối lúc 23:59 mình gửi báo cáo riêng cho học viên và bản nháp danh hiệu cho bạn.\n📌 Bot không bao giờ tự đăng vào nhóm — bạn copy bản nháp và tự đăng nhé.",
+  "help_student": "📖 Cách tham gia:\n1️⃣ Hoàn tất 5 câu hỏi ngắn khi bấm /start.\n2️⃣ Hằng ngày: nhận gợi ý → báo kế hoạch → thực hành → đăng bài trong nhóm.\n3️⃣ 23:59 mình gửi báo cáo riêng cho bạn.\n\n💡 Chỉ bài đăng trên nhóm mới được tính điểm. Bạn có thể đổi giờ nhắc, nút thắt, ngôn ngữ trong bảng điều khiển.",
+  "dash.next_title": "➡️ Bước tiếp theo:",
+  "dash.next_link": "🔗 Chưa đặt link nhóm — vào ⚙️ Cài đặt để thêm link, nếu không nút 23:45 sẽ khó mở nhóm.",
+  "dash.next_start": "📅 Chưa đặt ngày bắt đầu — vào ⚙️ Cài đặt để chọn ngày Day 1.",
+  "dash.next_demo": "🧪 Chưa thử mô phỏng — bấm Mô phỏng 7 ngày để kiểm tra trước.",
+  "dash.next_live": "🚀 Đang ở chế độ thử nghiệm — khi sẵn sàng hãy chuyển LIVE trong ⚙️ Cài đặt.",
+  "dash.next_ready": "✅ Mọi thứ đã sẵn sàng! Chúc chiến dịch thành công.",
+  "dash.live_badge": "🚀 Đang chạy LIVE"
 }
