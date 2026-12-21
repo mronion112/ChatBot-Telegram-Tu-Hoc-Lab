@@ -46,6 +46,18 @@ class handler(BaseHTTPRequestHandler):
                 "get_me": tg.tg_call("getMe", {}),
                 "webhook": tg.tg_call("getWebhookInfo", {}),
             }
+            if (query.get("setwebhook") or [""])[0] in ("1", "true"):
+                if not _cron_authorized(self.headers, query):
+                    self._respond(401, {"ok": False, "error": "unauthorized"})
+                    return
+                scheme = self.headers.get("X-Forwarded-Proto", "https")
+                host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host", "")
+                url = f"{scheme}://{host}/api/webhook"
+                payload = {"url": url, "allowed_updates": ["message", "callback_query"]}
+                if WEBHOOK_SECRET:
+                    payload["secret_token"] = WEBHOOK_SECRET
+                info["set_webhook"] = tg.tg_call("setWebhook", payload)
+                info["webhook_after"] = tg.tg_call("getWebhookInfo", {})
             self._respond(200, info)
             return
         if (query.get("cron") or [""])[0] in ("1", "true") or (query.get("job") or [""])[0] == "cron":
