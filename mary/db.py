@@ -25,7 +25,10 @@ def _url(table: str) -> str:
 def _check(r: requests.Response, table: str) -> None:
     if r.status_code >= 400:
         body = r.text[:600]
-        log_event("supabase_error", table=table, status=r.status_code, body=body)
+        hint = ""
+        if r.status_code == 404 or "does not exist" in body or "PGRST205" in body:
+            hint = "table missing -> chay sql/little_mary.sql tren Supabase"
+        log_event("supabase_error", table=table, status=r.status_code, body=body, hint=hint)
         raise RuntimeError(f"Supabase {table} {r.status_code}: {body}")
 
 
