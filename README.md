@@ -2,6 +2,8 @@
 
 Bot Telegram cho thử thách 7 ngày của **Tự Học Lab** — đồng hành cùng học viên chọn trọng tâm, lập kế hoạch, ghi nhận thực hành và tổng kết. Chạy trên **Vercel Serverless (Python)** + **Supabase REST**.
 
+📖 **Hướng dẫn người dùng (cho người không rành công nghệ):** [English](docs/USER-GUIDE.en.docx) · [Русский](docs/USER-GUIDE.ru.docx)
+
 - Bot **không tự đăng hay trả lời trong nhóm**: học viên tự đăng báo cáo trên nhóm, bot chỉ chấm điểm từ bài đã đăng.
 - Mặc định chạy **rule + template deterministic** (85–90% việc). AI (*Little Mary+*, DeepSeek) là lớp tùy chọn, có thể tắt; lỗi/timeout luôn fallback về rule.
 - Mặc định **`APP_MODE=sandbox`** — chỉ chuyển `LIVE` sau khi Mary duyệt demo, thông báo quyền riêng tư và mẫu báo cáo/danh hiệu.
