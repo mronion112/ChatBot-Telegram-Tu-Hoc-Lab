@@ -316,7 +316,61 @@ def handle_update(update: dict) -> None:
         if is_teacher(uid) and (text.startswith("/start") or text.startswith("/menu")):
             show_class_picker(chat_id)
 
+def sb_delete(table: str, params: dict) -> None:
+    r = requests.delete(
+        f"{REST_URL}/{table}",
+        params=params,
+        headers=sb_headers("return=minimal"),
+        timeout=10,
+    )
+    r.raise_for_status()
 
+
+def get_role(user_id: int) -> str | None:
+    # 1. Bootstrap Admin từ env luôn lớn nhất, không bao giờ bị xóa
+    if user_id in ADMIN_IDS:
+        return "admin"
+
+    rows = sb_select(
+        "user_roles",
+        {"select": "role", "user_id": f"eq.{user_id}", "limit": "1"},
+    )
+    if not rows:
+        return None
+    role = rows[0].get("role")
+    return role if role in ("admin", "manager") else "manager"
+
+
+def can_manage_users(role: str | None) -> bool:
+    return role in ("admin", "manager")
+
+
+def grant_manager(actor_id: int, target_id: int) -> tuple[bool, str]:
+    actor_role = get_role(actor_id)
+    if not can_manage_users(actor_role):
+        return False, "Bạn không có quyền cấp quyền."
+    if target_id in ADMIN_IDS:
+        return False, "Không thể ghi đè quyền của Admin gốc."
+
+    sb_upsert(
+        "user_roles",
+        {"user_id": target_id, "role": "manager", "granted_by": actor_id},
+        "user_id",
+    )
+    return True, f"Đã cấp quyền Manager cho ID {target_id}."
+
+
+def revoke_role(actor_id: int, target_id: int) -> tuple[bool, str]:
+    actor_role = get_role(actor_id)
+    if not can_manage_users(actor_role):
+        return False, "Bạn không có quyền xóa quyền."
+
+    # Không ai được xóa Admin gốc (hoặc bất kỳ Admin nào nếu bạn muốn khóa cứng)
+    if target_id in ADMIN_IDS or get_role(target_id) == "admin":
+        return False, "Không thể xóa quyền của Admin."
+
+    sb_delete("user_roles", {"user_id": f"eq.{target_id}"})
+    return True, f"Đã xóa quyền của ID {target_id}."
 class handler(BaseHTTPRequestHandler):
     def do_POST(self):
         length = int(self.headers.get("Content-Length", 0))
@@ -328,3 +382,4 @@ class handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.end_headers()
         self.wfile.write(b"OK")
+
