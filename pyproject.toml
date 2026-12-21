@@ -1,0 +1,8 @@
+[project]
+name = "class-bot-vercel"
+version = "0.1.0"
+requires-python = ">=3.10"
+dependencies = ["requests"]
+
+[tool.vercel]
+entrypoint = "api.webhook:handler"
