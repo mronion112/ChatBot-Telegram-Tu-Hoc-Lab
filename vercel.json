@@ -1,12 +1,10 @@
 {
-  "crons": [
-    {
-      "path": "/api/cron",
-      "schedule": "*/10 * * * *"
+  "functions": {
+    "api/webhook.py": {
+      "maxDuration": 60
     },
-    {
-      "path": "/api/cron",
-      "schedule": "59 16 * * *"
+    "api/cron.py": {
+      "maxDuration": 60
     }
-  ]
+  }
 }

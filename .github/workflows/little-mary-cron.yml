@@ -1,0 +1,40 @@
+name: Little Mary Cron
+
+# cron-job cua GitHub co the tre 5-15 phut luc cao diem, nen chay moi 10 phut
+# (khong chay duoc chinh xac tung phut). Nếu cần đúng 23:59, hãy yên tâm:
+# tick sau sẽ chốt bù ngày hôm trước vì close_day kiểm tra mọi ngày quá hạn.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: little-mary-cron
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Call Little Mary cron endpoint
+        env:
+          CRON_URL: ${{ vars.LITTLE_MARY_CRON_URL || 'https://chat-bot-telegram-tu-hoc-lab.vercel.app/api/cron' }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::error::Missing repository secret CRON_SECRET"
+            exit 1
+          fi
+          status=$(curl -sS -o cron-response.json -w "%{http_code}" \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            -H "User-Agent: little-mary-github-cron" \
+            --max-time 90 \
+            "$CRON_URL")
+          echo "HTTP $status"
+          cat cron-response.json
+          echo
+          if [ "$status" != "200" ]; then
+            echo "::error::Cron endpoint returned HTTP $status"
+            exit 1
+          fi
