@@ -112,8 +112,8 @@ def _list_campaign_picker_keyboard(lang: str) -> list:
     return rows
 
 
-def show_campaign_picker(uid: int, chat_id: int) -> None:
-    lang = engine.user_lang(uid)
+def show_campaign_picker(uid: int, chat_id: int, lang: str | None = None) -> None:
+    lang = lang or engine.user_lang(uid)
     try:
         rows = _list_campaign_picker_keyboard(lang)
     except Exception as exc:
@@ -127,11 +127,11 @@ def show_campaign_picker(uid: int, chat_id: int) -> None:
     tg.send_msg(chat_id, t(lang, "dash.pick_campaign"), rows)
 
 
-def staff_dashboard(uid: int, chat_id: int, msg_id: int | None = None) -> None:
-    lang = engine.user_lang(uid)
-    campaign = engine.get_selected_campaign(uid)
+def staff_dashboard(uid: int, chat_id: int, msg_id: int | None = None, lang: str | None = None) -> None:
+    lang = lang or engine.user_lang(uid)
+    _, campaign, _ = engine.get_session_campaign(uid)
     if not campaign:
-        show_campaign_picker(uid, chat_id)
+        show_campaign_picker(uid, chat_id, lang=lang)
         return
     day = engine.campaign_day(campaign)
     if campaign.get("closed") or day > 7:
@@ -340,10 +340,11 @@ def finish_onboarding(uid: int, chat_id: int, target_group: int | None = None) -
         tg.send_msg(chat_id, t(lang, "ob.no_campaign"))
 
 
-def handle_start(uid: int, chat_id: int, user_row: dict, payload: str, tg_user: dict) -> None:
-    role = engine.get_role(uid)
+def handle_start(uid: int, chat_id: int, user_row: dict, payload: str, tg_user: dict, role: str | None = None) -> None:
+    if role is None:
+        role = engine.get_role(uid)
     if role:
-        staff_dashboard(uid, chat_id)
+        staff_dashboard(uid, chat_id, lang=safe_lang(user_row.get("lang")))
         return
     step = int(user_row.get("onboarding_step") or 0)
     if step >= 5:
@@ -593,6 +594,21 @@ def handle_private_message(msg: dict) -> None:
     text = (msg.get("text") or "").strip()
     if not text:
         return
+    pending_id = None
+    started = time.monotonic()
+    if text.startswith("/"):
+        pending_id = tg.send_pending(chat_id, "⏳ Đang xử lý...")
+    try:
+        _handle_private_message_inner(msg, tg_user, uid, chat_id, text)
+    finally:
+        if pending_id:
+            elapsed = time.monotonic() - started
+            if elapsed < 0.6:
+                time.sleep(0.6 - elapsed)
+            tg.delete_msg(chat_id, pending_id)
+
+
+def _handle_private_message_inner(msg: dict, tg_user: dict, uid: int, chat_id: int, text: str) -> None:
     user_row = engine.upsert_user(tg_user)
     if not user_row.get("dm_started"):
         engine.update_user(uid, {"dm_started": True})
@@ -610,12 +626,13 @@ def handle_private_message(msg: dict) -> None:
         parts = text.split(None, 1)
         cmd = parts[0].split("@")[0].lower()
         arg = parts[1].strip() if len(parts) > 1 else ""
+        lang = safe_lang(user_row.get("lang"))
         if cmd == "/start":
             handle_start(uid, chat_id, user_row, arg, tg_user)
             return
         if cmd == "/menu":
             if engine.get_role(uid):
-                staff_dashboard(uid, chat_id)
+                staff_dashboard(uid, chat_id, lang=lang)
             elif int(user_row.get("onboarding_step") or 0) >= 5:
                 student_dashboard(uid, chat_id, user_row)
             else:
@@ -628,14 +645,14 @@ def handle_private_message(msg: dict) -> None:
                 student_dashboard(uid, chat_id, user_row)
             return
         if cmd in ("/capquyen", "/xoaquyen", "/dsquyen"):
-            handle_role_command(cmd, uid, chat_id, safe_lang(user_row.get("lang")), msg, arg)
+            handle_role_command(cmd, uid, chat_id, lang, msg, arg)
             return
         if cmd == "/demo":
             handle_demo_command(uid, chat_id, user_row)
             return
         if cmd == "/help":
             if engine.get_role(uid):
-                staff_dashboard(uid, chat_id)
+                staff_dashboard(uid, chat_id, lang=lang)
             else:
                 handle_start(uid, chat_id, user_row, "", tg_user)
             return
@@ -649,7 +666,7 @@ def handle_private_message(msg: dict) -> None:
 
     step = int(user_row.get("onboarding_step") or 0)
     if step == 0:
-        handle_start(uid, chat_id, user_row, "", tg_user)
+        handle_start(uid, chat_id, user_row, "", tg_user, role=None)
         return
     if step == 1:
         send_privacy(chat_id, lang)

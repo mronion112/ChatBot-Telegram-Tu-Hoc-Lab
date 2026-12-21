@@ -81,5 +81,18 @@ def delete_msg(chat_id: int, message_id: int) -> None:
     tg_call("deleteMessage", {"chat_id": chat_id, "message_id": message_id})
 
 
+def chat_action(chat_id: int, action: str = "typing") -> None:
+    tg_call("sendChatAction", {"chat_id": chat_id, "action": action})
+
+
+def send_pending(chat_id: int, text: str) -> int | None:
+    """Gui tin 'dang xu ly' nhanh; tra message_id de xoa sau khi xong."""
+    chat_action(chat_id, "typing")
+    res = tg_call("sendMessage", {"chat_id": chat_id, "text": text})
+    if isinstance(res, dict):
+        return res.get("message_id")
+    return None
+
+
 def get_chat(chat_id: int) -> dict | None:
     return tg_call("getChat", {"chat_id": chat_id})

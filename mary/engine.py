@@ -72,7 +72,7 @@ def upsert_user(tg_user: dict) -> dict:
     rows = db.sb_upsert("mary_users", row, "user_id")
     if rows:
         return rows[0]
-    return get_user(uid) or {**row, "onboarding_step": 0, "lang": "vi", "dm_started": False}
+    return {**row, "onboarding_step": 0, "lang": "vi", "dm_started": False}
 
 
 def update_user(user_id: int, patch: dict) -> None:
@@ -232,6 +232,15 @@ def get_selected_campaign(teacher_id: int) -> dict | None:
     if not sess or not sess.get("current_chat_id"):
         return None
     return get_campaign_by_chat(int(sess["current_chat_id"]))
+
+
+def get_session_campaign(teacher_id: int) -> tuple[int | None, dict | None, dict | None]:
+    cid = int(teacher_id)
+    sess = db.sb_select_one("teacher_sessions", {"teacher_id": f"eq.{cid}"})
+    if not sess or not sess.get("current_chat_id"):
+        return None, None, sess
+    campaign = get_campaign_by_chat(int(sess["current_chat_id"]))
+    return sess.get("current_chat_id"), campaign, sess
 
 
 def update_campaign(campaign_id: int, patch: dict) -> None:
