@@ -128,6 +128,15 @@ def handle_callback(cb: dict) -> None:
     data = cb.get("data", "")
     answer_cb(cb["id"])
 
+    msg_id = cb["message"]["message_id"]
+    answer_cb(cb["id"], "Đang xử lý...")
+
+    if data == "new_msgs":
+        edit_msg(chat_id, msg_id, "⏳ Đang tải và tổng hợp tin mới, vui lòng chờ...")
+        # ... chạy truy vấn + summarize_messages ...
+        edit_msg(chat_id, msg_id, f"Tổng hợp {len(msgs)} tin mới:\n\n{summary}")
+        show_class_home(user_id, chat_id, group_id)
+
     if not is_teacher(user_id):
         send_msg(chat_id, "Bạn không có quyền truy cập mục quản lý lớp.")
         return
@@ -371,6 +380,18 @@ def revoke_role(actor_id: int, target_id: int) -> tuple[bool, str]:
 
     sb_delete("user_roles", {"user_id": f"eq.{target_id}"})
     return True, f"Đã xóa quyền của ID {target_id}."
+
+def edit_msg(chat_id: int, message_id: int, text: str, keyboard: list | None = None) -> None:
+    payload = {"chat_id": chat_id, "message_id": message_id, "text": text[:4000]}
+    if keyboard:
+        payload["reply_markup"] = {"inline_keyboard": keyboard}
+    tg_post("editMessageText", payload)
+
+
+def answer_cb(cb_id: str, text: str = "Đang xử lý...") -> None:
+    tg_post("answerCallbackQuery", {"callback_query_id": cb_id, "text": text, "show_alert": False})
+
+
 class handler(BaseHTTPRequestHandler):
     def do_POST(self):
         length = int(self.headers.get("Content-Length", 0))
