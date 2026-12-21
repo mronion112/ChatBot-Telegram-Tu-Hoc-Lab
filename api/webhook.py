@@ -36,6 +36,18 @@ class handler(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urlparse(self.path)
         query = parse_qs(parsed.query)
+        if (query.get("diag") or [""])[0] in ("1", "true"):
+            from mary import tg
+            from mary.core import BOT_TOKEN, WEBHOOK_SECRET
+            info = {
+                "bot_token_set": bool(BOT_TOKEN),
+                "bot_token_len": len(BOT_TOKEN),
+                "webhook_secret_set": bool(WEBHOOK_SECRET),
+                "get_me": tg.tg_call("getMe", {}),
+                "webhook": tg.tg_call("getWebhookInfo", {}),
+            }
+            self._respond(200, info)
+            return
         if (query.get("cron") or [""])[0] in ("1", "true") or (query.get("job") or [""])[0] == "cron":
             if not _cron_authorized(self.headers, query):
                 self._respond(401, {"ok": False, "error": "unauthorized"})
