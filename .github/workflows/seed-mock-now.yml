@@ -1,0 +1,32 @@
+name: Seed mock now (temporary)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  seed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Seed mock and sync sheets
+        env:
+          CRON_URL: ${{ vars.LITTLE_MARY_CRON_URL || 'https://chat-bot-telegram-tu-hoc-lab.vercel.app/api/cron' }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -e
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::error::Missing repository secret CRON_SECRET"
+            exit 1
+          fi
+          echo "== seed_all =="
+          curl -sS -X POST -H "Authorization: Bearer $CRON_SECRET" \
+            -H "Content-Type: application/json" \
+            -d '{"action":"seed_all"}' "$CRON_URL"
+          echo
+          for i in 1 2 3 4 5; do
+            echo "== cron $i =="
+            curl -sS -H "Authorization: Bearer $CRON_SECRET" "$CRON_URL"
+            echo
+          done
