@@ -26,6 +26,11 @@
    ```bash
    curl -sS -H "Authorization: Bearer $CRON_SECRET" "https://<domain>/api/cron"
    ```
+   **Lưu ý Vercel Python:** project dùng `[tool.vercel] entrypoint = "api.webhook:handler"`, nên Vercel có thể route mọi `/api/*` vào handler webhook. `mary/lm2http.py` phân loại request theo path/query/body/header: `/api/admin` → admin UI/API, `/api/cron` (hoặc webhook `?cron=1`) → cron, còn lại → Telegram webhook. Vì vậy cả `/api/admin` và `/api/cron` hoạt động dù chỉ 1 entrypoint được deploy.
+   Kiểm tra nhanh sau redeploy:
+   - `GET /api/webhook?diag=1` → `lm2_tables: "ok"`, `google_configured: true`, `request_path` đúng, `admin_ids_count > 0`.
+   - `GET /api/admin` → HTML admin; `GET /api/admin?action=config` → JSON có `supabase_url` + publishable key.
+   - `GET /api/cron` (không header) → JSON 401 `unauthorized` (không còn trả chuỗi webhook).
 7. **Kiểm tra Google Sheets**: tab `Register Log`, `Dashboard`, 3 tab `Class 2026-1/2/3` có header + dữ liệu; tab lớp dùng format light/pastel; các lần sync sau không đổi format do người dùng tự chỉnh.
 
 ## 2. Environment Variables

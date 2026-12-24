@@ -25,6 +25,7 @@ mary/
   lm2scoring.py      Helper thuần: HH:MM, streth, xếp hạng, tên lớp, record key
   lm2report.py       Format hàng tab lớp/Register Log, báo cáo, tổng kết Day 7, Dashboard
   lm2sheets.py       Google Sheets client + format light + outbox worker
+  lm2http.py         Dispatch dùng chung: phân loại /api/admin, /api/cron, Telegram webhook trên Vercel entrypoint
   lm2bot.py          Toàn bộ flow DM học viên + giáo viên + callback
   lm2cron.py         Chốt ngày, nhắc, Day 7, badges, báo cáo 21:00, outbox, Dashboard
   lm2seed.py         Seed 1000 từ + mock 3 lớp × 10 học viên + lịch sử 7 ngày
@@ -127,7 +128,7 @@ Chi tiết & xử lý lỗi: `docs/LM2-RUNBOOK.md`.
 ```bash
 python3 -m unittest discover -s tests -v
 ```
-Kết quả hiện tại: 58 unit tests OK; integration test đã chạy trên Postgres 16 + PostgREST 12.2.3 tạm (mock Telegram, Google tắt) đều pass. Các test cần production credentials được liệt kê trong `docs/LM2-TEST-REPORT.md`.
+Kết quả hiện tại: 64 unit tests OK; integration test đã chạy trên Postgres 16 + PostgREST 12.2.3 tạm (mock Telegram, Google tắt) đều pass. Các test cần production credentials được liệt kê trong `docs/LM2-TEST-REPORT.md`.
 
 ## Nâng cấp từ phiên bản cũ
 

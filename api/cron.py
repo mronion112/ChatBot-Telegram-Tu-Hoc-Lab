@@ -1,4 +1,3 @@
-import hmac
 import json
 import os
 import sys
@@ -9,18 +8,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from mary import lm2cron, lm2seed  # noqa: E402
-from mary.core import CRON_SECRET, log_event  # noqa: E402
-
-
-def _authorized(headers, query) -> bool:
-    if not CRON_SECRET:
-        return False
-    auth = headers.get("Authorization") or headers.get("authorization") or ""
-    if hmac.compare_digest(auth, f"Bearer {CRON_SECRET}"):
-        return True
-    secret = (query.get("secret") or [""])[0]
-    return hmac.compare_digest(secret, CRON_SECRET)
+from mary import lm2http  # noqa: E402
 
 
 class handler(BaseHTTPRequestHandler):
@@ -32,47 +20,27 @@ class handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
-    def _run(self, extra_params: dict | None = None):
+    def _run(self, body_bytes: bytes = b"") -> None:
         parsed = urlparse(self.path)
         query = parse_qs(parsed.query)
-        params = {k: v[0] for k, v in query.items() if v}
-        if extra_params:
-            params.update(extra_params)
-        if not CRON_SECRET:
-            self._respond(503, {"ok": False, "error": "CRON_SECRET is not configured"})
-            return
-        if not _authorized(self.headers, query):
-            self._respond(401, {"ok": False, "error": "unauthorized"})
-            return
-        action = params.get("action") or ""
-        try:
-            if action == "seed_all":
-                self._respond(200, {"ok": True, "seed": lm2seed.seed_all()})
-                return
-            if action == "seed_vocab":
-                self._respond(200, {"ok": True, "seed": lm2seed.seed_vocab()})
-                return
-            if action == "seed_mock":
-                self._respond(200, {"ok": True, "seed": lm2seed.seed_mock()})
-                return
-            result = lm2cron.run_cron()
-            self._respond(200, {"ok": True, **result})
-        except Exception as exc:
-            log_event("cron_error", error=str(exc))
-            self._respond(500, {"ok": False, "error": str(exc)[:400]})
+        extra = {}
+        if body_bytes:
+            try:
+                data = json.loads(body_bytes.decode("utf-8"))
+                if isinstance(data, dict):
+                    extra = data
+            except Exception:
+                extra = {}
+        status, payload = lm2http.handle_cron(self.headers, query, extra)
+        self._respond(status, payload)
 
     def do_GET(self):
         self._run()
 
     def do_POST(self):
-        extra = {}
         try:
             length = int(self.headers.get("Content-Length", 0))
-            body = self.rfile.read(length) if length else b""
-            if body:
-                data = json.loads(body.decode("utf-8"))
-                if isinstance(data, dict):
-                    extra = data
+            raw = self.rfile.read(length) if length else b""
         except Exception:
-            extra = {}
-        self._run(extra)
+            raw = b""
+        self._run(raw)

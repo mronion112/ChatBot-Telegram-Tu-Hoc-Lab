@@ -6,7 +6,7 @@
 python3 -m unittest discover -s tests -v
 ```
 
-Kết quả: **58 tests OK**.
+Kết quả: **64 tests OK**.
 
 | File | Nội dung |
 |---|---|
@@ -16,6 +16,7 @@ Kết quả: **58 tests OK**.
 | `tests/test_report.py` | Hàng tab lớp 21 cột (☑/□, điểm, streak, vocab, note, Record Key), phân biệt COMPLETED/REST_DAY/UNCONFIRMED, Register Log 12 cột, báo cáo giáo viên, tổng kết Day 7, Dashboard, leaderboard |
 | `tests/test_bot_keyboards.py` | Keyboard học viên/giáo viên, callback data ≤ 64 bytes, nút mở tick `tick\|date` vs toggle `t\|date\|task`, `nk\|knot`, ngày chu kỳ kế tiếp, parse ngày, format toàn bộ template `lm2.*`, nút chuyển chế độ |
 | `tests/test_roles.py` | Giáo viên `/start`/lệnh học sinh dùng luồng học sinh; lệnh+nút giáo viên vẫn check quyền; `home_s`/`home_t`/`student_open`/`teacher_open`/legacy `home` routing; `/menu` ưu tiên dashboard học sinh nếu đã onboarding; plain text giáo viên+student lưu ghi chú |
+| `tests/test_http_routing.py` | Phân loại `/api/admin`, `/api/cron`, `?cron=1`, `home`/Telegram POST, path bị rewrite; handle_admin (HTML/config/auth/dispatch/lỗi); handle_cron (503/401/seed/run/lỗi) |
 | `tests/test_sheets_logic.py` | Range quote tên tab, cấu trúc request format light (header/banding/filter/width/conditional status), tạo tab mới vs tab trống vs tab custom (không ghi đè), không re-apply design khi flag true, dedup sync theo Record Key (batch update/append) |
 | `tests/test_timezone_no_ai.py` | Biên ngày GMT+7 (23:59 / 00:00 UTC), fallback i18n vi, grep audit không import/call AI trong workflow mới & entrypoints |
 
@@ -25,6 +26,17 @@ Kết quả: **58 tests OK**.
 - Assertion SQL trực tiếp: `lm2_rpc_create_class` (tạo + trùng tên), `lm2_rpc_start_cycle` (active conflict, awaiting_next → active), `lm2_rpc_confirm_day` (+5 lần 1, confirm lại/tái chọn không cộng thêm, ledger 1 dòng, streak 1, invalid_tasks, date_closed), `lm2_rpc_mark_rest` (REST_DAY, sau đó confirm được, rest sau confirm bị chặn), `lm2_rpc_transfer_student` (đổi lớp, lịch sử, event, same_class/class_not_found), partial unique 1 lớp active được enforce.
 - E2E qua REST (mock Telegram, Google tắt nên outbox skip): `seed_all` (1000 từ + 3 lớp × 10 học viên + 210 assignment + 241 outbox, ~0.8s), `_build_daily_batch` build 5 dòng 21 cột không lỗi, admin helpers (overview/roster/transfers/sync/audit), onboarding học viên qua callback thật (`ob|agree` → tên → lớp → B1 → knot → 10:00 → confirm), `/today`, mở tick, tick 2 → confirm → +5/Streak 1 → double-click confirm không nhân đôi → tái chọn còn 1 task vẫn 1 điểm/1 Streak → rest bị chặn, progress/streak/note/reminder/knot/level/vocab/quiz/notes history, Day 7 chọn knot mới (cycle cũ completed, cycle mới active, ngày bắt đầu đúng), teacher tạo lớp (ForceReply, chặn trùng tên, tạo 2 lớp + outbox + event), teacher gán lớp + chuyển học viên 4 bước (DB membership đổi, history row), báo cáo/board/danh sách/chi tiết/settings, `lm2cron.run_cron()` chạy 3 lần không lỗi, báo cáo lớp hoàn thành đủ statuses.
 - Container test đã stop sau khi chạy; không có gì được đưa vào production từ bước test này.
+
+## Kiểm tra deploy thật (ngày 24/12/2026, sau commit `c6a2ae9`)
+
+- `GET https://chat-bot-telegram-tu-hoc-lab.vercel.app/api/webhook?diag=1`:
+  - `get_me` OK (`little_maryvu_bot`), `bot_token_set: true`, `cron_secret_set: true`.
+  - `lm2_tables: "ok"` → `sql/little_mary_v2.sql` đã chạy trên Supabase và webhook kết nối được `lm2_*`.
+  - `webhook_url: https://.../api/webhook`, `webhook_last_error: null`.
+  - `webhook_secret_set: false` → `TELEGRAM_WEBHOOK_SECRET` chưa set trên Vercel (không chặn chạy; nên set sau kèm setWebhook).
+- **Phát hiện lỗi routing Vercel:** do `[tool.vercel] entrypoint = "api.webhook:handler"`, mọi `/api/*` (kể cả `/api/cron`, `/api/admin`, `/api/nonexist`) đều vào handler webhook; `/api/admin` trả chuỗi "Little Mary webhook is running", `/api/cron` trả 200 text → GitHub Actions cron có thể báo success nhưng không thực chạy cron.
+- **Đã sửa:** thêm `mary/lm2http.py` phân loại request theo path/query/body/header; `api/webhook.py` dispatch admin/cron/webhook; `api/cron.py` + `api/admin.py` dùng chung `lm2http`. Diag bổ sung cờ env boolean (`supabase_*`, `admin_ids_count`, `google_configured`, `request_path`) để kiểm tra sau redeploy.
+- Cần commit + push + redeploy Vercel để bản sửa routing lên production; sau đó kiểm tra lại `/api/admin` (HTML/JSON), `/api/admin?action=config`, `/api/cron` (401 JSON khi thiếu header), diag env flags.
 
 ## Test cần môi trường production (chưa chạy — thiếu credentials thật)
 
