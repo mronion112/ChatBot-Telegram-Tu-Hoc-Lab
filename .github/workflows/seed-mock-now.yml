@@ -43,3 +43,5 @@ jobs:
           git add seed-result.txt
           git commit -m "seed result" || true
           git push -f origin seed-result
+
+# trigger seed run
