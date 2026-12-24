@@ -599,6 +599,42 @@ END;
 $$;
 
 -- ============================================================
+-- RLS lockdown (idempotent): chan anon/authenticated doc/ghi truc tiep
+-- qua publishable key; service_role (server) bypass RLS.
+-- Chi ap dung cho bang/ham lm2_*, khong dung legacy.
+-- ============================================================
+DO $$
+DECLARE
+    t RECORD;
+    f RECORD;
+    has_roles BOOLEAN;
+BEGIN
+    SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') INTO has_roles;
+    IF has_roles THEN
+        FOR t IN
+            SELECT tablename FROM pg_tables
+             WHERE schemaname = 'public' AND tablename LIKE 'lm2\_%' ESCAPE '\'
+        LOOP
+            EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t.tablename);
+            EXECUTE format('REVOKE ALL ON TABLE public.%I FROM anon, authenticated', t.tablename);
+        END LOOP;
+        FOR f IN
+            SELECT p.oid::regprocedure AS sig
+              FROM pg_proc p
+              JOIN pg_namespace n ON n.oid = p.pronamespace
+             WHERE n.nspname = 'public' AND p.proname LIKE 'lm2\_rpc\_%' ESCAPE '\'
+        LOOP
+            EXECUTE format('REVOKE ALL ON FUNCTION public.%s FROM PUBLIC', f.sig);
+            EXECUTE format('REVOKE ALL ON FUNCTION public.%s FROM anon, authenticated', f.sig);
+            EXECUTE format('GRANT EXECUTE ON FUNCTION public.%s TO postgres', f.sig);
+            IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+                EXECUTE format('GRANT EXECUTE ON FUNCTION public.%s TO service_role', f.sig);
+            END IF;
+        END LOOP;
+    END IF;
+END $$;
+
+-- ============================================================
 -- Rollback (khong xoa du lieu legacy):
 --   DROP FUNCTION IF EXISTS lm2_rpc_confirm_day(BIGINT, DATE, TEXT[]);
 --   DROP FUNCTION IF EXISTS lm2_rpc_mark_rest(BIGINT, DATE);

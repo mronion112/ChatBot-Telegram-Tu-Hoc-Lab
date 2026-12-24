@@ -5,7 +5,8 @@
 1. **Supabase SQL**
    - Nếu project chưa có schema legacy: chạy `sql/schema.sql` (không bắt buộc cho v2, chỉ để bảo toàn legacy).
    - Không sửa/chạy lại `sql/little_mary.sql` nếu bảng `mary_*` đã tồn tại.
-   - Chạy **`sql/little_mary_v2.sql`** trong Supabase SQL Editor (idempotent, chỉ tạo bảng `lm2_*` + RPC; không drop bảng cũ).
+   - Chạy **`sql/little_mary_v2.sql`** trong Supabase SQL Editor (idempotent, chỉ tạo bảng `lm2_*` + RPC + RLS lockdown; không drop bảng cũ).
+   - **RLS:** file SQL bật RLS và revoke `anon`/`authenticated` trên mọi bảng + RPC `lm2_*` (service_role bypass RLS nên server vẫn chạy; publishable key không đọc/ghi trực tiếp được dữ liệu học viên). Nếu đã chạy SQL trước bản có RLS, **chạy lại `sql/little_mary_v2.sql`** (idempotent) để áp dụng RLS.
 2. **Vercel env** (Production; thêm Preview nếu cần) — xem bảng dưới.
 3. **Redeploy Production** để function đọc env mới và cài `google-auth` từ `requirements.txt`.
 4. **Set webhook** (kèm secret_token nếu có):
@@ -45,7 +46,7 @@
 | `SUPABASE_PUBLISHABLE_KEY` | ✅ cho admin | Apikey cho Supabase Auth login phía client |
 | `SUPABASE_JWKS_URL` | Tùy | Chỉ dùng nếu website ngoài verify JWT local |
 | `ADMIN_IDS` | ✅ | Telegram numeric ID giáo viên bootstrap |
-| `GOOGLE_SERVICE_ACCOUNT_JSON` | ✅ | JSON service account (server-only) |
+| `GOOGLE_SERVICE_ACCOUNT_JSON` | ✅ | JSON service account (server-only); **bắt buộc cho sync Sheets** (diag `google_configured: true` mới chạy) |
 | `GOOGLE_SPREADSHEET_ID` | ✅ | `1FxPRYdm5_PhLyQkMgyEpypOkF8vjdvsqeO0AMT-QibM` |
 | `DEFAULT_REMINDER_TIME` | Tùy | Mặc định `10:00` |
 | `TEACHER_REPORT_TIME` | Tùy | Mặc định `21:00` |
@@ -61,13 +62,14 @@ GitHub Actions:
 ## 3. Super Admin (website)
 
 - URL: `https://<domain>/api/admin` (HTML nhúng, không cần build frontend).
-- Xác thực: Supabase Auth email/password. Bật Auth trên Supabase và tạo user.
-- Cấp quyền Super Admin: đặt email trong `SUPER_ADMIN_EMAILS`, hoặc đăng nhập bằng email có trong bảng `lm2_admins` active, hoặc thêm qua UI (mục Super Admin).
-- Thiết lập ban đầu nếu chưa có admin nào: chạy SQL:
-  ```sql
-  INSERT INTO lm2_admins (email, role, active) VALUES ('you@example.com', 'super_admin', TRUE)
-  ON CONFLICT (email) DO NOTHING;
-  ```
+- Xác thực: Supabase Auth email/password. Bật Auth trên Supabase và tạo user (Authentication → Users → Add user).
+- Cấp quyền Super Admin: đặt `SUPER_ADMIN_EMAILS` trên Vercel (rồi redeploy), hoặc thêm email vào bảng `lm2_admins` active:
+   ```sql
+   INSERT INTO lm2_admins (email, role, active) VALUES ('you@example.com', 'super_admin', TRUE)
+   ON CONFLICT (email) DO UPDATE SET active = TRUE;
+   ```
+   (Sau khi bật RLS, chỉ service_role/server đọc bảng này; UI/API admin đọc qua server.)
+- Thiết lập ban đầu nếu chưa có admin nào: chạy SQL trên.
 - Không lưu token/password trong source hay localStorage của trang (token giữ trong bộ nhớ trang).
 - Contract API: `docs/LM2-ADMIN-API.md`.
 

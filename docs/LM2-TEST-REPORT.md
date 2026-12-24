@@ -27,16 +27,20 @@ Kết quả: **64 tests OK**.
 - E2E qua REST (mock Telegram, Google tắt nên outbox skip): `seed_all` (1000 từ + 3 lớp × 10 học viên + 210 assignment + 241 outbox, ~0.8s), `_build_daily_batch` build 5 dòng 21 cột không lỗi, admin helpers (overview/roster/transfers/sync/audit), onboarding học viên qua callback thật (`ob|agree` → tên → lớp → B1 → knot → 10:00 → confirm), `/today`, mở tick, tick 2 → confirm → +5/Streak 1 → double-click confirm không nhân đôi → tái chọn còn 1 task vẫn 1 điểm/1 Streak → rest bị chặn, progress/streak/note/reminder/knot/level/vocab/quiz/notes history, Day 7 chọn knot mới (cycle cũ completed, cycle mới active, ngày bắt đầu đúng), teacher tạo lớp (ForceReply, chặn trùng tên, tạo 2 lớp + outbox + event), teacher gán lớp + chuyển học viên 4 bước (DB membership đổi, history row), báo cáo/board/danh sách/chi tiết/settings, `lm2cron.run_cron()` chạy 3 lần không lỗi, báo cáo lớp hoàn thành đủ statuses.
 - Container test đã stop sau khi chạy; không có gì được đưa vào production từ bước test này.
 
-## Kiểm tra deploy thật (ngày 24/12/2026, sau commit `c6a2ae9`)
+## Kiểm tra deploy thật (24/12/2026, sau `c6a2ae9` → `eeacf68`)
 
-- `GET https://chat-bot-telegram-tu-hoc-lab.vercel.app/api/webhook?diag=1`:
-  - `get_me` OK (`little_maryvu_bot`), `bot_token_set: true`, `cron_secret_set: true`.
-  - `lm2_tables: "ok"` → `sql/little_mary_v2.sql` đã chạy trên Supabase và webhook kết nối được `lm2_*`.
-  - `webhook_url: https://.../api/webhook`, `webhook_last_error: null`.
-  - `webhook_secret_set: false` → `TELEGRAM_WEBHOOK_SECRET` chưa set trên Vercel (không chặn chạy; nên set sau kèm setWebhook).
-- **Phát hiện lỗi routing Vercel:** do `[tool.vercel] entrypoint = "api.webhook:handler"`, mọi `/api/*` (kể cả `/api/cron`, `/api/admin`, `/api/nonexist`) đều vào handler webhook; `/api/admin` trả chuỗi "Little Mary webhook is running", `/api/cron` trả 200 text → GitHub Actions cron có thể báo success nhưng không thực chạy cron.
-- **Đã sửa:** thêm `mary/lm2http.py` phân loại request theo path/query/body/header; `api/webhook.py` dispatch admin/cron/webhook; `api/cron.py` + `api/admin.py` dùng chung `lm2http`. Diag bổ sung cờ env boolean (`supabase_*`, `admin_ids_count`, `google_configured`, `request_path`) để kiểm tra sau redeploy.
-- Cần commit + push + redeploy Vercel để bản sửa routing lên production; sau đó kiểm tra lại `/api/admin` (HTML/JSON), `/api/admin?action=config`, `/api/cron` (401 JSON khi thiếu header), diag env flags.
+- Trước `eeacf68`: `GET /api/webhook?diag=1` cho `get_me` OK (`little_maryvu_bot`), `bot_token_set: true`, `cron_secret_set: true`, `lm2_tables: "ok"`, webhook URL đúng, no error; `webhook_secret_set: false`.
+- **Lỗi routing đã xác nhận:** mọi `/api/*` vào handler webhook (`/api/admin` trả text webhook, `/api/cron` trả 200 text) do `[tool.vercel] entrypoint`; cron GitHub Actions có thể báo success mà không chạy.
+- Sau khi push `eeacf68` + Vercel redeploy:
+  - `GET /api/admin` → **200 HTML** (admin UI, 16.5 KB).
+  - `GET /api/admin?action=config` → **200 JSON**: `backend: little-mary-v2`, có `supabase_url` + publishable key.
+  - `GET /api/cron` (không auth) → **401 JSON `{"ok": false, "error": "unauthorized"}`**.
+  - `GET /api/admin?diag=1` → `request_path: "/api/admin"` (Vercel giữ nguyên path).
+  - Diag: `supabase_url_set/secret/publishable: true`, `admin_ids_count: 2`, `lm2_tables: "ok"`, **`google_service_json_set: false`, `google_spreadsheet_id_set: false`, `google_configured: false`**, `super_admin_emails_count: 0`, `webhook_secret_set: false`.
+- Đọc Supabase bằng publishable key (trước RLS): 9 bảng `lm2_*` đều **0 rows** (migration đã chạy, chưa seed) và **anon đọc được tất cả** → đã bổ sung RLS lockdown vào `sql/little_mary_v2.sql`.
+- RLS đã test trên Postgres 16 tạm (giả lập role `anon`, `authenticated`, `service_role BYPASSRLS`): 27 bảng bật RLS; `anon` đọc bảng bị `insufficient_privilege` và gọi RPC bị chặn; `service_role` đọc bảng + gọi RPC OK.
+- Việc còn phải làm trên production: chạy lại `sql/little_mary_v2.sql` (để áp RLS), thêm `GOOGLE_SERVICE_ACCOUNT_JSON` + `GOOGLE_SPREADSHEET_ID` trên Vercel Production → Redeploy, tạo Supabase Auth user + `lm2_admins`/`SUPER_ADMIN_EMAILS`, rồi trigger `seed_all` (nút admin/curl CRON_SECRET) + chạy `/api/cron` để sync Sheets; tùy chọn set `TELEGRAM_WEBHOOK_SECRET` + setWebhook.
+- Chưa seed mock/ghi Sheets thật vì chưa có `CRON_SECRET`/admin Auth token trong workspace.
 
 ## Test cần môi trường production (chưa chạy — thiếu credentials thật)
 
