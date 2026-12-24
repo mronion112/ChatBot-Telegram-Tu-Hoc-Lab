@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "badge_milestones": [
+    { "days": 3, "name": "Người khởi đầu" },
+    { "days": 7, "name": "Người giữ lửa" },
+    { "days": 14, "name": "Người kiên trì" },
+    { "days": 30, "name": "Người tạo thói quen" },
+    { "days": 60, "name": "Người bền bỉ" },
+    { "days": 100, "name": "Huyền thoại Tự Học Lab" }
+  ],
+  "default_reminder_time": "10:00",
+  "teacher_report_time": "21:00"
+}

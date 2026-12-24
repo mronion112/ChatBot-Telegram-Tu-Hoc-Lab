@@ -1,10 +1,16 @@
 {
   "functions": {
     "api/webhook.py": {
-      "maxDuration": 60
+      "maxDuration": 60,
+      "includeFiles": "content/**"
     },
     "api/cron.py": {
-      "maxDuration": 60
+      "maxDuration": 60,
+      "includeFiles": "content/**"
+    },
+    "api/admin.py": {
+      "maxDuration": 60,
+      "includeFiles": "content/**"
     }
   }
 }

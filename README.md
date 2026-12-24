@@ -1,147 +1,138 @@
-# Little Mary (`@little_maryvu_bot`)
+# Little Mary (`@little_maryvu_bot`) — Tự Học Lab v2
 
-Bot Telegram cho thử thách 7 ngày của **Tự Học Lab** — đồng hành cùng học viên chọn trọng tâm, lập kế hoạch, ghi nhận thực hành và tổng kết. Chạy trên **Vercel Serverless (Python)** + **Supabase REST**.
+Chatbot Telegram **thuần rule-based** đồng hành học tiếng Anh hằng ngày theo bộ **105 nhiệm vụ (7 ngày × 5 nút thắt × 3 lựa chọn)**. Chạy trên **Vercel Serverless (Python)** + **Supabase REST/PostgREST** + **GitHub Actions cron**; Google Sheets là lớp báo cáo; Super Admin trên website `/api/admin`.
 
-📖 **Hướng dẫn người dùng (cho người không rành công nghệ):** [English](docs/USER-GUIDE.en.docx) · [Русский](docs/USER-GUIDE.ru.docx)
+- **Không có AI/LLM**: không đọc `LLM_*`, không gọi DeepSeek/OpenAI/Gemini, không AI fallback. Nội dung lấy từ `content/curriculum_v1.json` và `content/vocabulary_seed.vi.json`.
+- **DM only**: học viên và giáo viên tương tác với bot qua tin nhắn riêng; Telegram Group không nằm trong workflow mới.
+- **Legacy an toàn**: 19 bảng `mary_*`, các bảng cũ (`students/groups/enrollments/...`) và module cũ (`mary/bot.py`, `engine.py`, `daily.py`, `ai.py`, ...) **không bị xóa** nhưng không được entrypoint mới import/gọi.
 
-- Bot **không tự đăng hay trả lời trong nhóm**: học viên tự đăng báo cáo trên nhóm, bot chỉ chấm điểm từ bài đã đăng.
-- Mặc định chạy **rule + template deterministic** (85–90% việc). AI (*Little Mary+*, DeepSeek) là lớp tùy chọn, có thể tắt; lỗi/timeout luôn fallback về rule.
-- Mặc định **`APP_MODE=sandbox`** — chỉ chuyển `LIVE` sau khi Mary duyệt demo, thông báo quyền riêng tư và mẫu báo cáo/danh hiệu.
+📖 Tài liệu: [Audit](docs/LM2-AUDIT.md) · [Runbook & rollback](docs/LM2-RUNBOOK.md) · [Giả định cần duyệt](docs/LM2-ASSUMPTIONS.md) · [Nội dung & 18 task không-AI](content/README-CONTENT.md) · [Admin API](docs/LM2-ADMIN-API.md) · [Test report](docs/LM2-TEST-REPORT.md) · [Hướng dẫn người dùng](docs/LM2-USER-GUIDE.vi.md)
 
-## Cấu trúc project
+## Cấu trúc project (v2)
 
-```
+```text
 api/
-  webhook.py     Webhook Telegram (POST /api/webhook) + cron fallback (?cron=1)
-  cron.py        Endpoint cron (GET/POST /api/cron), xác thực Bearer CRON_SECRET
+  webhook.py         POST /api/webhook (Telegram, strict secret, dedup update_id) + diag/setwebhook + cron fallback
+  cron.py            GET/POST /api/cron (Bearer CRON_SECRET) + action seed_all/seed_vocab/seed_mock
+  admin.py           /api/admin: HTML Super Admin (GET no action) + JSON API (Supabase Auth JWT)
 mary/
-  core.py        Env, timezone Asia/Ho_Chi_Minh, HTTP session, log
-  db.py          Supabase REST (select/insert/upsert/patch/delete, lock, job key, dedup update)
-  tg.py          Telegram Bot API (send/edit/answer/delete/getChat)
-  i18n.py        t(lang, key, ...) với fallback vi
-  playbook.py    5 nút thắt, gợi ý theo ngày 1–7, bước tiếp theo
-  scoring.py     Phân loại rule VI/EN/RU, điểm, chuỗi, hạng đồng hạng
-  ai.py          Little Mary+ (DeepSeek): classify, summarize, next steps, chat
-  engine.py      Campaign/member, chấm điểm, đóng ngày, danh hiệu, báo cáo, BXH
-  daily.py       Tick cron: nhắc theo giờ, nudge 23:45, chốt 23:59
-  bot.py         Onboarding, dashboard, settings, callbacks, role commands
-  report.py      Template báo cáo riêng, bản nháp danh hiệu, tổng kết Day 1–7
-  demo.py        Mô phỏng 7 ngày (6 kiểm tra bắt buộc)
-locales/
-  vi.json en.json ru.json   Chuỗi giao diện (fallback về vi)
+  core.py            Env, timezone Asia/Ho_Chi_Minh, HTTP session, log (tái sử dụng)
+  db.py              Supabase REST helpers (tái sử dụng)
+  tg.py              Telegram Bot API wrappers (tái sử dụng)
+  i18n.py            t(lang, key) fallback vi (tái sử dụng)
+  content.py         Load/validate curriculum, vocabulary, settings
+  lm2db.py           DB lm2_*: RPC, dedup/lock/job, session, outbox, queries
+  lm2scoring.py      Helper thuần: HH:MM, streth, xếp hạng, tên lớp, record key
+  lm2report.py       Format hàng tab lớp/Register Log, báo cáo, tổng kết Day 7, Dashboard
+  lm2sheets.py       Google Sheets client + format light + outbox worker
+  lm2bot.py          Toàn bộ flow DM học viên + giáo viên + callback
+  lm2cron.py         Chốt ngày, nhắc, Day 7, badges, báo cáo 21:00, outbox, Dashboard
+  lm2seed.py         Seed 1000 từ + mock 3 lớp × 10 học viên + lịch sử 7 ngày
+  lm2admin.py        Super Admin logic + verify Supabase Auth
+  lm2admin_ui.py     HTML admin nhúng
+  (bot.py, engine.py, daily.py, report.py, demo.py, scoring.py, playbook.py, ai.py — legacy, không dùng)
+content/
+  curriculum_v1.json        105 task + source/bot text + adaptation_note
+  vocabulary_seed.vi.json   1000 từ CEFR A1–C1 (nghĩa Việt + IPA + POS + nguồn)
+  settings.json             Mốc danh hiệu + giờ mặc định
+locales/{vi,en,ru}.json     Chuỗi cũ + key lm2.* (vi; fallback vi cho en/ru)
 sql/
-  schema.sql           Bảng cũ (students, groups, enrollments, messages, ...)
-  little_mary.sql      19 bảng mary_* cho thử thách 7 ngày (idempotent)
-.github/workflows/
-  little-mary-cron.yml Gọi /api/cron mỗi 10 phút (thay Vercel Cron)
-vercel.json            Cấu hình function (không dùng Vercel Cron)
-ASSUMPTIONS.md         Giả định nghiệp vụ cần Mary duyệt
+  schema.sql, little_mary.sql   Legacy (giữ nguyên)
+  little_mary_v2.sql            Bảng lm2_* + RPC (idempotent, không drop legacy)
+scripts/
+  build_curriculum.py, build_vocabulary.py
+tests/                        Unit tests (unittest)
+.github/workflows/little-mary-cron.yml   Gọi /api/cron mỗi 10 phút
+vercel.json                   maxDuration 60 + includeFiles content/**
+.env.example                  Placeholder env (không secret)
 ```
 
-## Biến môi trường (Vercel → Production)
+## Cài đặt nhanh
+
+1. **SQL**: chạy `sql/little_mary_v2.sql` trong Supabase SQL Editor (không cần chạy lại `little_mary.sql` nếu đã có).
+2. **Vercel env** (Production) rồi Redeploy:
 
 | Biến | Bắt buộc | Ghi chú |
-|---|---|---|
-| `TELEGRAM_BOT_TOKEN` | ✅ | Token bot từ @BotFather |
-| `SUPABASE_URL` | ✅ | `https://xxxx.supabase.co` |
-| `SUPABASE_SECRET_KEY` | ✅ | Service role key (hoặc `SUPABASE_SERVICE_ROLE_KEY`) |
-| `ADMIN_IDS` | ✅ | Danh sách user_id Admin gốc, cách nhau bởi dấu phẩy |
-| `CRON_SECRET` | ✅ | Chuỗi random dài; GitHub Action gửi `Authorization: Bearer <CRON_SECRET>` |
-| `TELEGRAM_WEBHOOK_SECRET` | Khuyến nghị | Phải khớp `secret_token` khi `setWebhook` |
-| `APP_MODE` | Tùy chọn | `sandbox` (mặc định) hoặc `live` cho campaign tạo mới |
-| `LLM_API_KEY` | Tùy chọn | Key DeepSeek mặc định cho hệ thống |
-| `LLM_BASE_URL` | Tùy chọn | Mặc định `https://api.deepseek.com/v1` |
-| `LLM_MODEL` | Tùy chọn | Mặc định `deepseek-chat`; đặt đúng tên model nếu gateway dùng tên khác |
+|---|---:|---|
+| `TELEGRAM_BOT_TOKEN` | ✅ | Token bot |
+| `TELEGRAM_WEBHOOK_SECRET` | ✅/khuyến nghị | Khớp `secret_token` của setWebhook (v2 verify strict) |
+| `CRON_SECRET` | ✅ | Trùng GitHub Actions secret |
+| `SUPABASE_URL` | ✅ | URL project Supabase |
+| `SUPABASE_SECRET_KEY` | ✅ | Service role key (server-only) |
+| `SUPABASE_PUBLISHABLE_KEY` | ✅ cho admin | Apikey cho Supabase Auth |
+| `ADMIN_IDS` | ✅ | Telegram numeric ID các giáo viên bootstrap |
+| `GOOGLE_SERVICE_ACCOUNT_JSON` | ✅ | JSON service account (server-only) |
+| `GOOGLE_SPREADSHEET_ID` | ✅ | `1FxPRYdm5_PhLyQkMgyEpypOkF8vjdvsqeO0AMT-QibM` |
+| `DEFAULT_REMINDER_TIME` | Tùy | Mặc định `10:00` |
+| `TEACHER_REPORT_TIME` | Tùy | Mặc định `21:00` |
+| `SUPER_ADMIN_EMAILS` | Tùy | Email Super Admin bootstrap |
+| `SUPABASE_JWKS_URL` | Tùy | Nếu website ngoài verify JWT |
 
-## Cài đặt từ đầu
-
-1. Chạy `sql/schema.sql` (nếu chưa có) rồi **`sql/little_mary.sql`** trong Supabase SQL Editor.
-2. Thêm env trên Vercel → Redeploy Production.
-3. Set webhook (kèm secret nếu có):
+3. **Set webhook**:
+   ```bash
+   curl -sS -H "Authorization: Bearer $CRON_SECRET" \
+     "https://<domain>/api/webhook?diag=1&setwebhook=1"
    ```
-   https://api.telegram.org/bot<TOKEN>/setWebhook?url=https://<domain>/api/webhook&secret_token=<TELEGRAM_WEBHOOK_SECRET>
+4. **Seed** (vocab + 3 lớp × 10 học viên mock + lịch sử 7 ngày + outbox Sheets):
+   ```bash
+   curl -sS -X POST -H "Authorization: Bearer $CRON_SECRET" -H "Content-Type: application/json" \
+     -d '{"action":"seed_all"}' "https://<domain>/api/cron"
    ```
-4. GitHub Action cron:
-   - Repo → **Settings → Secrets and variables → Actions → Secrets** → thêm `CRON_SECRET` (cùng giá trị với Vercel).
-   - (Tùy chọn) **Variables** → thêm `LITTLE_MARY_CRON_URL` nếu domain khác `https://chat-bot-telegram-tu-hoc-lab.vercel.app/api/cron`.
-   - GitHub chỉ chạy `schedule` cho repo **public** hoặc ở repo private/ gói Free giới hạn 2.000 phút/tháng (workflow này tốn rất ít phút). Nếu schedule toàn báo skipped: bật **Actions** tab → **Enable** hoặc chạy `workflow_dispatch` để test tay.
-   - Cron GitHub có thể trễ 5–15 phút; nếu trễ qua 23:59, tick kế tiếp vẫn chốt bù ngày hôm trước.
-5. Test sandbox: thêm bot vào nhóm test → gửi 1 tin → DM bot `/start` → chọn nhóm → **🧪 Mô phỏng 7 ngày**.
-6. Chuyển LIVE: `/settings` → **🚀 Chuyển sang LIVE** → xác nhận 2 bước.
+   Hoặc `/api/admin` → đăng nhập → **🧪 Tạo mock data**.
+5. **Cron GitHub Actions**: thêm secret `CRON_SECRET`; (tùy chọn) variable `LITTLE_MARY_CRON_URL`. Chạy thử:
+   ```bash
+   curl -sS -H "Authorization: Bearer $CRON_SECRET" "https://<domain>/api/cron"
+   ```
+6. **Super Admin**: mở `https://<domain>/api/admin`, đăng nhập bằng user Supabase Auth; cấp quyền qua `SUPER_ADMIN_EMAILS` hoặc bảng `lm2_admins`/nút thêm admin.
 
-## Ngôn ngữ
+Chi tiết & xử lý lỗi: `docs/LM2-RUNBOOK.md`.
 
-Hỗ trợ **vi / en / ru** (tiếng Việt mặc định, fallback vi). Đổi ngay trong onboarding hoặc `/settings` (giáo viên) và bảng điều khiển học viên. Chuỗi UI nằm trong `locales/{vi,en,ru}.json`.
+## Người dùng bot (DM)
 
-## Các lệnh `/` (DM)
+### Học viên
+- `/start` — onboarding học sinh (quyền riêng tư → tên (bỏ qua được) → lớp → CEFR A1–C1 → 1 trong 5 nút thắt → giờ nhắc, mặc định 10:00 → xác nhận). Đã đăng ký thì mở dashboard học sinh, không tạo duplicate. **Giáo viên cũng dùng được `/start` như học sinh** để test luồng.
+- `/menu`, `/today`, `/progress`, `/streak`, `/vocab`, `/settings`, `/help`; `/note_prev <nội dung>` lưu ghi chú muộn cho hôm qua (không đổi điểm/Streak).
+- Mỗi ngày nhận tin mở đầu Day hiện tại + đúng 3 task của nút thắt; mở chi tiết; **tick nhiều task** bằng inline keyboard rồi bấm Xác nhận; dùng nút 🌙 Hôm nay mình nghỉ.
+- Tick ≥1 task chính trong ngày → +5 điểm **một lần/ngày** (ledger idempotent) và Streak +1. Tick 2/3 việc không cộng thêm. Có thể chỉnh lựa chọn trong ngày trước khi chốt mà không cộng điểm/Streak lần hai.
+- Bỏ lỡ không học bù; `REST_DAY` và `UNCONFIRMED` không tăng Streak và được báo cáo khác nhau.
+- Ghi chú tùy chọn (tin nhắn chữ thường hoặc nút 📝), lưu nguyên văn; từ vựng tùy chọn (gợi ý 3/5/10 theo CEFR, tự nhập, sổ từ, quiz tĩnh) — không tạo điểm/Streak.
+- Day 7: tổng kết deterministic + chọn nút thắt kế tiếp (hoặc giữ nút cũ); Streak giữ nguyên qua chu kỳ.
+- Mốc danh hiệu: 3/7/14/30/60/100 ngày (cấu hình trong `content/settings.json`).
+- Không cần gửi voice/ảnh/file để tick; bot chỉ xử lý chữ.
 
-| Lệnh | Người dùng | Chức năng |
-|---|---|---|
-| `/start` | Tất cả | Giáo viên: mở dashboard (hoặc chọn nhóm). Học viên: onboarding nếu chưa xong, sau đó mở bảng điều khiển. `/start join_<chat_id>` để tham gia nhóm. |
-| `/menu` | Tất cả | Mở lại dashboard/bảng điều khiển |
-| `/settings` | Giáo viên | Cài đặt chiến dịch: ngôn ngữ, SANDBOX/LIVE, link nhóm, ngày bắt đầu, Little Mary+ |
-| `/capquyen <user_id>` hoặc reply | Admin gốc | Cấp quyền Manager |
-| `/xoaquyen <user_id>` hoặc reply | Admin gốc | Xóa quyền Manager |
-| `/dsquyen` | Admin/Manager | Danh sách quyền (Admin gốc + role trong DB) |
-| `/demo` | Giáo viên (khi Sandbox) | Mô phỏng 7 ngày và 6 kiểm tra bắt buộc |
-| `/help` | Tất cả | Mở dashboard/bảng điều khiển |
+### Giáo viên
+- `ADMIN_IDS` là giáo viên bootstrap; giáo viên khác do Super Admin cấp trên website. Mỗi giáo viên chỉ thấy lớp được phân công.
+- **Giáo viên cũng dùng được tính năng học viên** (test thử): `/start` là luồng học sinh; dashboard học sinh có nút **👩‍🏫 Chế độ giáo viên**, dashboard giáo viên có nút **🎓 Chế độ học sinh**. Lệnh/nút giáo viên (`/report`, `/classes`, `/students`, `/move_student`, `/createclass`, `/teacher`) mới check quyền giáo viên.
+- `/menu` mở dashboard học sinh nếu đã onboarding học sinh, ngược lại mở dashboard giáo viên; `/teacher` mở dashboard giáo viên.
+- `/teacher` → dashboard giáo viên: `📚 Lớp của tôi`, `📊 Báo cáo hôm nay`, `📅 Báo cáo theo ngày`, `👥 Danh sách học viên`, `🔄 Chuyển học viên`, `🏆 Streak & Thành tích`, `➕ Tạo lớp`, `⚙️ Cài đặt báo cáo`.
+- `/createclass` — nhập tên → validate tên Google Sheet → xác nhận → tạo lớp + tự gán giáo viên + enqueue tab Sheets (lỗi Sheets không xóa lớp, cron retry).
+- `/move_student` — 4 bước chọn lớp hiện tại → học viên → lớp đích → xác nhận; RPC transaction, giữ 1 lớp active/học viên, ghi `lm2_class_transfers` + Register Log.
+- Báo cáo DM tự động 21:00 GMT+7 (cấu hình `TEACHER_REPORT_TIME`), gồm: active, hoàn thành, nghỉ có xác nhận, chưa phản hồi, tỷ lệ, danh sách 0–3 việc, streak/danh hiệu, comment nguyên văn, trạng thái sync Sheets. Không ghi chú Telegram ID/ghi chú cá nhân ra ngoài phạm vi lớp.
+- `/classes`, `/report`, `/students`, `/help`.
 
-## Nút & callback (Inline Keyboard)
+## Google Sheets
 
-**Giáo viên — Dashboard:**
-- 🆕 **Tổng hợp tin mới** — pending state, chống double-click; tóm tắt bằng Little Mary+ hoặc rule
-- 🏅 **Bản nháp danh hiệu hôm nay** — 📋 Gửi lại để copy · 🔍 Xem raw check · ✅ Đã duyệt (không tự đăng)
-- 📊 **BXH & Chuỗi (7 ngày)** — xếp hạng đồng hạng 1, 2, 2, 4
-- 🆘 **Khiếu báo cáo sót** — hàng chờ khiếu nại + ✅ Đã kiểm tra
-- 🧪 **Mô phỏng 7 ngày (Demo)** — chỉ ở Sandbox
-- ⚙️ **Cài đặt** · 📂 **Đổi chiến dịch/lớp** (`cd:<chat_id>`) · 📖 **Hướng dẫn nhanh** · 🔄 **Làm mới**
-- Dashboard tự hiển thị **➡️ Bước tiếp theo** còn thiếu (đặt link nhóm, chọn ngày bắt đầu, chạy mô phỏng, chuyển LIVE).
+- Tab `Class 2026-1`, `Class 2026-2`, `Class 2026-3` (đang trống → ghi header + format một lần), `Register Log`, `Dashboard`; lớp mới có tab riêng.
+- Mỗi dòng tab lớp = 1 học viên × 1 ngày lịch (21 cột: Ngày, Học viên, Telegram ID, Username, Trình độ, Chu kỳ, Day, Nút thắt, Nhiệm vụ 1–3, Số task, Trạng thái ngày, Thời gian xác nhận, Điểm ngày, Streak hiện tại/cao nhất, Từ vựng, Comment, Cập nhật lúc, Record Key).
+- Sync idempotent theo `Record Key`; outbox retry exponential backoff; Supabase là source of truth.
+- Design light/pastel: header xanh nhạt + chữ xanh đậm, banding trắng/xanh rất nhạt, conditional format trạng thái (xanh lá/vàng/xám), freeze header, filter, wrap cột nhiệm vụ/comment, width hợp lý. **Chỉ áp dụng khi tạo tab/header lần đầu**; không ghi đè format người dùng tự chỉnh.
 
-**Giáo viên — Cài đặt:**
-- 🇻🇳/🇬🇧/🇷🇺 đổi ngôn ngữ · 🧪/🚀 chuyển SANDBOX/LIVE (có xác nhận) · 🔗 đặt link nhóm · 📅 đặt ngày bắt đầu = hôm nay · 🤖 Little Mary+ · 📖 Hướng dẫn nhanh · ⬅️ quay lại
+## Super Admin (website)
 
-**Little Mary+ (AI):**
-- ✅ Bật / ⏸️ Tắt · 🔑 Nhập API key DeepSeek (lưu server-side, tin nhắn chứa key bị xóa ngay) · 🗑️ Xóa API key
-- Khi có key: tự bật, dùng cho phân loại mơ hồ, tóm tắt tin mới, gợi ý bước tiếp theo trong báo cáo riêng, trò chuyện ngắn trong DM. Không có key hoặc lỗi → fallback rule/template.
+- `/api/admin` — UI nhỏ + JSON API, xác thực Supabase Auth server-side; quản lý giáo viên, phân công lớp, xem roster/lịch sử chuyển lớp, trạng thái sync Sheets (retry), audit log, seed mock, quản lý email Super Admin.
+- Contract chi tiết: `docs/LM2-ADMIN-API.md`.
 
-**Học viên — Onboarding:**
-1. Thông báo quyền riêng tư → chọn ngôn ngữ → **✅ Đồng ý & tiếp tục**
-2. Tên gọi: nhập hoặc **⏭️ Bỏ qua** (dùng tên hiển thị Telegram)
-3. Chọn 1 trong 5 nút thắt: Chưa dám nói · Chưa quen dùng · Chưa có chỗ dùng · Chưa giữ được nhịp · Chưa biết điều chỉnh
-4. Chọn giờ nhắc (0–23, GMT+7) hoặc ✏️ giờ khác
+## Kiểm thử
 
-**Học viên — Bảng điều khiển:**
-- 📝 Đổi giờ nhắc · 🎯 Đổi nút thắt · 🌐 Ngôn ngữ · 📊 Điểm & chuỗi · 🆘 Báo cáo của mình bị sót · 🤖 Little Mary+ · 📖 Hướng dẫn nhanh
+```bash
+python3 -m unittest discover -s tests -v
+```
+Kết quả hiện tại: 58 unit tests OK; integration test đã chạy trên Postgres 16 + PostgREST 12.2.3 tạm (mock Telegram, Google tắt) đều pass. Các test cần production credentials được liệt kê trong `docs/LM2-TEST-REPORT.md`.
 
-**Học viên — Hằng ngày (DM):**
-- Tin nhắc theo giờ: **✅ Mình sẽ làm theo Playbook** · **✏️ Mình muốn điều chỉnh**
-- Tin nhắc 23:45 (chỉ 1 nút): **Gửi báo cáo thực hành trên nhóm** (mở link nhóm)
+## Nâng cấp từ phiên bản cũ
 
-## Quy tắc điểm & danh hiệu
-
-| Loại | Điểm | Ghi chú |
-|---|---|---|
-| Báo cáo đúng hạn | +5 | Tối đa 1 lần/ngày thực hành; mô tả cụ thể đã làm gì |
-| Báo cáo trễ | +4 | Thay cho +5; ghi đúng ngày luyện nếu bài ghi rõ ngày; giữ chuỗi; không mở lại ngày đã chốt |
-| Phát hiện hữu ích | +3 | Có phát hiện cụ thể, áp dụng được lần sau |
-| Bình luận có suy ngẫm | +2 | Có suy nghĩ cụ thể (vì sao khó/điều thay đổi) |
-| Giúp người khác | +2 | Gợi ý/ví dụ/động viên cụ thể cho bạn khác |
-
-- Có thể cộng nhiều loại trên cùng tin nhắn (vd. báo cáo + phát hiện = +8).
-- Không tính emoji, cảm ơn suông, nội dung lặp; không cộng thêm điểm thực hành cho lượt báo cáo thứ hai trong ngày.
-- Tối đa thực hành đúng hạn 35 điểm; điểm đóng góp đưa tổng lên trên 35. Hạng theo tổng điểm, bằng điểm = cùng hạng.
-- **Khuôn khổ thời gian (GMT+7)**: nhắc theo giờ học viên chọn → **23:45** nhắc người chưa báo cáo (đúng 1 nút mở nhóm) → **23:59** chốt ngày, gửi báo cáo riêng + bản nháp danh hiệu cho Mary → **23:59 Ngày 7** khóa sổ, gửi bản tổng kết Day 1–7, không nhận thêm điểm.
-- **Danh hiệu đóng góp**: Người nhiệt tình · Người suy ngẫm sâu sắc · Người tìm ra điều mới · Người chăm chỉ · Người vượt qua chính mình · Người bước ra khỏi vùng an toàn.
-- **Danh hiệu chuỗi**: 3 ngày — Người khởi đầu bền bỉ · 4 — Người giữ nhịp · 5 — Người vun đắp thói quen · 6 — Người bền bỉ tới chặng cuối · 7 — Người về đích trọn vẹn.
-- Báo cáo cá nhân gửi riêng mỗi ngày, kể cả Ngày 7; nếu chưa báo thực hành mở đầu đúng câu: *"[Tên] ơi! Bạn chưa có báo cáo thực hành hôm nay"*.
-
-## Bảng xếp hạng & bảo mật dữ liệu
-
-- BXH/danh hiệu dùng **tên hiển thị Telegram**, không dùng `@username` hay tên riêng.
-- Bot không đăng gì vào nhóm; bản nháp danh hiệu/tổng kết gửi riêng Admin để Mary tự copy và đăng.
-- Webhook chống retry trùng (`update_id`), callback chống double-click (khóa tạm + pending state), cron chống chạy trùng (`job_key` + `run_key`).
-- API key người dùng lưu server-side trong `mary_user_ai` (chỉ service role truy cập), tin nhắn chứa key bị xóa ngay sau khi lưu.
-
-## Giả định & việc cần Mary duyệt
-
-Xem [`ASSUMPTIONS.md`](ASSUMPTIONS.md).
+- Không migrate dữ liệu nhóm cũ; học viên cũ bấm `/start` để onboarding DM mới.
+- Bảng cũ, 19 bảng `mary_*`, tab Sheets hiện có và file legacy không bị xóa.
+- Bot cũ (`/demo`, Little Mary+, cài đặt campaign, chấm điểm bài group) không còn trong entry flow.
+- Rollback và hướng dẫn chi tiết: `docs/LM2-RUNBOOK.md`.
+- Hai file `docs/USER-GUIDE.{en,ru}.docx` là hướng dẫn của phiên bản cũ (legacy); hướng dẫn v2: `docs/LM2-USER-GUIDE.vi.md`.
