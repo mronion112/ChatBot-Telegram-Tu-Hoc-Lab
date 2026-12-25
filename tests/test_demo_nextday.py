@@ -16,6 +16,7 @@ class TestDemoNextday(unittest.TestCase):
         with patch.object(lm2bot.lm2db, "is_teacher", return_value=False), \
              patch.object(lm2bot.lm2db, "get_student",
                           return_value={"user_id": 100, "onboarding_done": True, "lang": "vi"}), \
+             patch.object(lm2bot.lm2db, "demo_mode_enabled", return_value=True), \
              patch.object(lm2bot.lm2db, "is_demo_student", return_value=False), \
              patch.object(lm2bot.lm2db, "set_demo_offset") as set_off, \
              patch.object(lm2bot.tg, "send_msg",
@@ -24,6 +25,19 @@ class TestDemoNextday(unittest.TestCase):
         set_off.assert_not_called()
         self.assertTrue(any("chỉ dùng cho lớp demo" in t for t in sent))
 
+    def test_nextday_demo_disabled(self):
+        sent = []
+        with patch.object(lm2bot.lm2db, "is_teacher", return_value=False), \
+             patch.object(lm2bot.lm2db, "get_student",
+                          return_value={"user_id": 100, "onboarding_done": True, "lang": "vi"}), \
+             patch.object(lm2bot.lm2db, "demo_mode_enabled", return_value=False), \
+             patch.object(lm2bot.lm2db, "set_demo_offset") as set_off, \
+             patch.object(lm2bot.tg, "send_msg",
+                          side_effect=lambda chat_id, text, keyboard=None: sent.append(text)):
+            lm2bot._handle_command(100, 100, {"id": 100}, "/nextday")
+        set_off.assert_not_called()
+        self.assertTrue(any("demo_mode = false" in t for t in sent))
+
     def test_nextday_demo_day1_to_day2(self):
         today = vn_today()
         student = {"user_id": 100, "onboarding_done": True, "lang": "vi"}
@@ -31,6 +45,7 @@ class TestDemoNextday(unittest.TestCase):
         sent = []
         with patch.object(lm2bot.lm2db, "is_teacher", return_value=False), \
              patch.object(lm2bot.lm2db, "get_student", return_value=student), \
+             patch.object(lm2bot.lm2db, "demo_mode_enabled", return_value=True), \
              patch.object(lm2bot.lm2db, "is_demo_student", return_value=True), \
              patch.object(lm2bot.lm2db, "demo_offset", side_effect=[0, 1]), \
              patch.object(lm2bot.lm2db, "set_demo_offset") as set_off, \
@@ -50,6 +65,7 @@ class TestDemoNextday(unittest.TestCase):
         cycle = {"id": 1, "start_date": today.isoformat(), "knot": "SPEAKING_CONFIDENCE", "status": "active"}
         with patch.object(lm2bot.lm2db, "is_teacher", return_value=False), \
              patch.object(lm2bot.lm2db, "get_student", return_value=student), \
+             patch.object(lm2bot.lm2db, "demo_mode_enabled", return_value=True), \
              patch.object(lm2bot.lm2db, "is_demo_student", return_value=True), \
              patch.object(lm2bot.lm2db, "demo_offset", side_effect=[6, 7]), \
              patch.object(lm2bot.lm2db, "set_demo_offset"), \

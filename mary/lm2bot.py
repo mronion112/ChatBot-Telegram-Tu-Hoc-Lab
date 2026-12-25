@@ -77,6 +77,25 @@ def _sync_demo_sheets(uid: int) -> None:
         log_event("lm2_demo_sheet_sync_error", user_id=uid, error=str(exc))
 
 
+def _pending_class(student: dict | None) -> dict | None:
+    uid = int((student or {}).get("user_id") or 0)
+    if not uid:
+        return None
+    mem = lm2db.active_membership(uid)
+    if mem and not mem.get("approved", True):
+        return lm2db.get_class(int(mem["class_id"])) or {}
+    return None
+
+
+def _show_pending_if_any(student: dict | None, chat_id: int, msg_id: int | None) -> bool:
+    cls = _pending_class(student)
+    if cls is None:
+        return False
+    lang = _lang_of(student)
+    _show(chat_id, msg_id, _t(lang, "lm2.ob.pending", class_name=cls.get("name") or "—"), _home_kb(lang))
+    return True
+
+
 def _knot_label(key: str) -> str:
     return content.knot_name(key) if key else "—"
 
@@ -104,9 +123,7 @@ def _teacher_kb(lang: str) -> list:
          _btn(_t(lang, "lm2.btn.treport_today"), "tc|report_today")],
         [_btn(_t(lang, "lm2.btn.treport_date"), "tc|report_date"),
          _btn(_t(lang, "lm2.btn.tstudents"), "tc|students")],
-        [_btn(_t(lang, "lm2.btn.tmove"), "tc|move"),
-         _btn(_t(lang, "lm2.btn.tstreak"), "tc|streak")],
-        [_btn(_t(lang, "lm2.btn.tcreate"), "tc|create"),
+        [_btn(_t(lang, "lm2.btn.tstreak"), "tc|streak"),
          _btn(_t(lang, "lm2.btn.tsettings"), "tc|settings")],
         [_btn(_t(lang, "lm2.btn.student_mode"), "student_open"),
          _btn(_t(lang, "lm2.btn.help"), "tc|help")],
@@ -192,6 +209,8 @@ def student_dashboard(uid: int, chat_id: int, msg_id: int | None = None) -> None
     student = lm2db.get_student(uid)
     if not student or not student.get("onboarding_done"):
         _start_onboarding(chat_id, uid)
+        return
+    if _show_pending_if_any(student, chat_id, msg_id):
         return
     lang = _lang_of(student)
     mem = lm2db.active_membership(uid)
@@ -297,24 +316,9 @@ def _finish_onboarding(uid: int, chat_id: int, tg_user: dict, payload: dict, msg
         },
         insert=True,
     )
-    lm2db.add_membership(uid, class_id)
-    today = vn_today()
-    result = lm2db.rpc("lm2_rpc_start_cycle", {
-        "p_user_id": uid, "p_knot": payload.get("knot"), "p_start_date": today.isoformat(),
-    })
-    if not result.get("ok") and result.get("error") != "active_cycle_exists":
-        log_event("lm2_start_cycle_failed", user_id=uid, result=result)
-        _show(chat_id, msg_id, _t("vi", "lm2.err.generic"), _home_kb("vi"))
-        return
-    student = lm2db.get_student(uid) or {}
-    event = lm2db.insert_event(
-        uid, "REGISTERED", class_id=class_id,
-        cefr_level=student.get("cefr_level"), knot=student.get("knot"),
-        reminder_time=student.get("reminder_time"), actor_id=uid, meta={},
-    )
-    _enqueue_register_log(event, student, "", cls["name"], "student")
+    lm2db.add_membership(uid, class_id, approved=False)
     lm2db.clear_session(uid)
-    _show(chat_id, msg_id, _t("vi", "lm2.ob.done", name=student.get("display_name") or "bạn"), _home_kb("vi"))
+    _show(chat_id, msg_id, _t("vi", "lm2.ob.pending", class_name=cls["name"]), _home_kb("vi"))
 
 
 def _handle_name_input(uid: int, chat_id: int, tg_user: dict, text: str, payload: dict) -> None:
@@ -345,7 +349,7 @@ def _ensure_assignment(uid: int, local_date: date) -> dict | None:
     day_no = lm2scoring.day_no_for(start_d, local_date)
     if day_no < 1 or day_no > 7:
         return None
-    mem = lm2db.active_membership(uid)
+    mem = lm2db.approved_membership(uid)
     if not mem:
         return None
     snapshot = content.task_snapshot(day_no, cycle["knot"])
@@ -389,6 +393,8 @@ def show_today(uid: int, chat_id: int, msg_id: int | None = None) -> None:
     student = lm2db.get_student(uid)
     if not student or not student.get("onboarding_done"):
         _show(chat_id, msg_id, _t("vi", "lm2.err.no_student"), _home_kb("vi"))
+        return
+    if _show_pending_if_any(student, chat_id, msg_id):
         return
     lang = _lang_of(student)
     open_cycle = lm2db.open_cycle(uid)
@@ -443,6 +449,8 @@ def show_tick(uid: int, chat_id: int, local_date: date, msg_id: int | None = Non
     student = lm2db.get_student(uid)
     if not student or not student.get("onboarding_done"):
         _show(chat_id, msg_id, _t("vi", "lm2.err.no_student"), _home_kb("vi"))
+        return
+    if _show_pending_if_any(student, chat_id, msg_id):
         return
     lang = _lang_of(student)
     assignment = _ensure_assignment(uid, local_date)
@@ -619,6 +627,8 @@ def show_progress(uid: int, chat_id: int, msg_id: int | None = None) -> None:
     if not student or not student.get("onboarding_done"):
         _show(chat_id, msg_id, _t("vi", "lm2.err.no_student"), _home_kb("vi"))
         return
+    if _show_pending_if_any(student, chat_id, msg_id):
+        return
     lang = _lang_of(student)
     cycle = lm2db.active_cycle(uid)
     if not cycle:
@@ -676,6 +686,8 @@ def show_streak(uid: int, chat_id: int, msg_id: int | None = None) -> None:
     student = lm2db.get_student(uid)
     if not student or not student.get("onboarding_done"):
         _show(chat_id, msg_id, _t("vi", "lm2.err.no_student"), _home_kb("vi"))
+        return
+    if _show_pending_if_any(student, chat_id, msg_id):
         return
     lang = _lang_of(student)
     _show(chat_id, msg_id, _streak_text(student, lang), _home_kb(lang))
@@ -862,6 +874,8 @@ def _vocab_menu(uid: int, chat_id: int, msg_id: int | None = None) -> None:
     student = lm2db.get_student(uid)
     if not student or not student.get("onboarding_done"):
         _show(chat_id, msg_id, _t("vi", "lm2.err.no_student"), _home_kb("vi"))
+        return
+    if _show_pending_if_any(student, chat_id, msg_id):
         return
     lang = _lang_of(student)
     kb = [
@@ -1149,65 +1163,6 @@ def _teacher_class_picker(uid: int, chat_id: int, msg_id: int | None, prefix: st
     _show(chat_id, msg_id, _t("vi", title_key), kb)
 
 
-def _teacher_create_prompt(uid: int, chat_id: int) -> None:
-    lm2db.set_session(uid, "class_name", {})
-    _send(chat_id, _t("vi", "lm2.teacher.create_prompt"), force_reply=True,
-          placeholder="Class 2026-4")
-
-
-def _teacher_validate_new_class(uid: int, chat_id: int, text: str) -> None:
-    ok, err, name, sheet_name = lm2scoring.validate_class_name(text)
-    if not ok:
-        msg_key = "lm2.teacher.create_too_long" if err == "too_long" else "lm2.teacher.create_bad_name"
-        tg.send_msg(chat_id, _t("vi", msg_key))
-        return
-    name_key = name.lower()
-    if lm2db.class_name_exists(name_key):
-        tg.send_msg(chat_id, _t("vi", "lm2.teacher.create_exists"))
-        return
-    payload = {"name": name, "name_key": name_key, "sheet_name": sheet_name}
-    lm2db.set_session(uid, "class_confirm", payload)
-    kb = [[_btn(_t("vi", "lm2.btn.confirm"), "tc|create_ok")],
-          [_btn(_t("vi", "lm2.btn.cancel"), "tc|create_cancel")]]
-    tg.send_msg(chat_id, _t("vi", "lm2.teacher.create_confirm", name=name, sheet_name=sheet_name), keyboard=kb)
-
-
-def _teacher_create_ok(uid: int, chat_id: int, msg_id: int | None, cb_id: str) -> None:
-    session = lm2db.get_session(uid)
-    if not session or session.get("state") != "class_confirm":
-        tg.answer_cb(cb_id, _t("vi", "lm2.teacher.create_cancelled"), alert=True)
-        return
-    payload = session.get("payload") or {}
-    res = lm2db.rpc("lm2_rpc_create_class", {
-        "p_teacher_id": uid, "p_name": payload.get("name"), "p_name_key": payload.get("name_key"),
-        "p_sheet_name": payload.get("sheet_name"),
-    })
-    lm2db.clear_session(uid)
-    if not res.get("ok"):
-        err = res.get("error") or "error"
-        if err == "duplicate_name":
-            text = _t("vi", "lm2.teacher.create_exists")
-            tg.answer_cb(cb_id, text, alert=True)
-        else:
-            text = _t("vi", "lm2.teacher.create_failed", error=err)
-            tg.answer_cb(cb_id, text, alert=True)
-        if msg_id:
-            tg.edit_msg(chat_id, msg_id, text, _teacher_home_kb("vi"))
-        return
-    class_id = int(res["class_id"])
-    lm2db.enqueue_outbox(lm2scoring.class_sheet_record_key(class_id), "class_sheet", {"class_id": class_id})
-    lm2db.insert_event(
-        None, "CLASS_CREATED", class_id=class_id, actor_id=uid,
-        meta={"name": payload.get("name"), "sheet_name": payload.get("sheet_name")},
-    )
-    tg.answer_cb(cb_id, _t("vi", "lm2.teacher.create_done", name=payload.get("name")))
-    text = _t("vi", "lm2.teacher.create_done", name=payload.get("name"))
-    if msg_id:
-        tg.edit_msg(chat_id, msg_id, text, _teacher_home_kb("vi"))
-    else:
-        tg.send_msg(chat_id, text, keyboard=_teacher_home_kb("vi"))
-
-
 def _teacher_report(uid: int, chat_id: int, msg_id: int | None, class_id: int, local_date: date) -> None:
     if not lm2db.is_assigned(uid, class_id):
         _show(chat_id, msg_id, _t("vi", "lm2.teacher.not_assigned"), _teacher_home_kb("vi"))
@@ -1323,94 +1278,6 @@ def _teacher_student_detail(uid: int, chat_id: int, msg_id: int | None, class_id
         notes=notes_text,
     )
     _show(chat_id, msg_id, text, _teacher_home_kb("vi"))
-
-
-def _teacher_move_classes(uid: int, chat_id: int, msg_id: int | None) -> None:
-    _teacher_class_picker(uid, chat_id, msg_id, "tc|mv1", "lm2.teacher.move_pick_source")
-
-
-def _teacher_move_students(uid: int, chat_id: int, msg_id: int | None, from_class_id: int) -> None:
-    if not lm2db.is_assigned(uid, from_class_id):
-        _show(chat_id, msg_id, _t("vi", "lm2.teacher.not_assigned"), _teacher_home_kb("vi"))
-        return
-    pairs = lm2db.class_students(from_class_id)
-    if not pairs:
-        _show(chat_id, msg_id, _t("vi", "lm2.teacher.no_students"), _teacher_home_kb("vi"))
-        return
-    cls = lm2db.get_class(from_class_id) or {}
-    kb = []
-    for student, _ in pairs:
-        name = student.get("display_name") or "—"
-        label = name if len(name) <= 30 else name[:29] + "…"
-        kb.append([_btn(label, f"tc|mv2|{from_class_id}|{student['user_id']}")])
-    kb.append([_btn(_t("vi", "lm2.btn.home"), "home_t")])
-    _show(chat_id, msg_id, _t("vi", "lm2.teacher.move_pick_student", class_name=cls.get("name") or ""), kb)
-
-
-def _teacher_move_dest(uid: int, chat_id: int, msg_id: int | None, from_class_id: int, student_id: int) -> None:
-    if not lm2db.is_assigned(uid, from_class_id) or student_id not in lm2db.class_student_ids(from_class_id):
-        _show(chat_id, msg_id, _t("vi", "lm2.teacher.student_not_in_class"), _teacher_home_kb("vi"))
-        return
-    student = lm2db.get_student(student_id) or {}
-    classes = [c for c in lm2db.active_classes() if int(c["id"]) != int(from_class_id)]
-    if not classes:
-        _show(chat_id, msg_id, _t("vi", "lm2.teacher.no_classes"), _teacher_home_kb("vi"))
-        return
-    kb = [[_btn(c["name"], f"tc|mv3|{from_class_id}|{student_id}|{c['id']}")] for c in classes]
-    kb.append([_btn(_t("vi", "lm2.btn.home"), "home_t")])
-    _show(chat_id, msg_id, _t("vi", "lm2.teacher.move_pick_dest", name=student.get("display_name") or "—"), kb)
-
-
-def _teacher_move_confirm(uid: int, chat_id: int, msg_id: int | None, from_class_id: int,
-                          student_id: int, to_class_id: int) -> None:
-    if not lm2db.is_assigned(uid, from_class_id) or student_id not in lm2db.class_student_ids(from_class_id):
-        _show(chat_id, msg_id, _t("vi", "lm2.teacher.student_not_in_class"), _teacher_home_kb("vi"))
-        return
-    to_cls = lm2db.get_class(to_class_id)
-    if not to_cls or not to_cls.get("active"):
-        _show(chat_id, msg_id, _t("vi", "lm2.teacher.move_failed", error="class_not_found"), _teacher_home_kb("vi"))
-        return
-    if int(from_class_id) == int(to_class_id):
-        _show(chat_id, msg_id, _t("vi", "lm2.teacher.move_same_class"), _teacher_home_kb("vi"))
-        return
-    student = lm2db.get_student(student_id) or {}
-    from_cls = lm2db.get_class(from_class_id) or {}
-    text = _t("vi", "lm2.teacher.move_confirm", name=student.get("display_name") or "—",
-              from_name=from_cls.get("name") or "—", to_name=to_cls.get("name") or "—")
-    kb = [
-        [_btn(_t("vi", "lm2.btn.confirm"), f"tc|mv4|{from_class_id}|{student_id}|{to_class_id}")],
-        [_btn(_t("vi", "lm2.btn.cancel"), "home_t")],
-    ]
-    _show(chat_id, msg_id, text, kb)
-
-
-def _teacher_move_do(uid: int, chat_id: int, msg_id: int | None, cb_id: str,
-                     from_class_id: int, student_id: int, to_class_id: int) -> None:
-    if not lm2db.is_assigned(uid, from_class_id) or student_id not in lm2db.class_student_ids(from_class_id):
-        tg.answer_cb(cb_id, _t("vi", "lm2.teacher.student_not_in_class"), alert=True)
-        return
-    res = lm2db.rpc("lm2_rpc_transfer_student", {
-        "p_actor": uid, "p_user_id": student_id, "p_to_class": to_class_id, "p_reason": None,
-    })
-    if not res.get("ok"):
-        err = res.get("error") or "error"
-        tg.answer_cb(cb_id, _t("vi", "lm2.teacher.move_failed", error=err), alert=True)
-        if msg_id:
-            tg.edit_msg(chat_id, msg_id, _t("vi", "lm2.teacher.move_failed", error=err), _teacher_home_kb("vi"))
-        return
-    event = lm2db.event_by_id(int(res["event_id"])) if res.get("event_id") else None
-    student = lm2db.get_student(student_id)
-    if event:
-        _enqueue_register_log(event, student, res.get("from_name") or "", res.get("to_name") or "",
-                              f"teacher:{uid}")
-    tg.answer_cb(cb_id, _t("vi", "lm2.teacher.move_done", name=(student or {}).get("display_name") or "—",
-                           from_name=res.get("from_name") or "", to_name=res.get("to_name") or ""))
-    text = _t("vi", "lm2.teacher.move_done", name=(student or {}).get("display_name") or "—",
-              from_name=res.get("from_name") or "", to_name=res.get("to_name") or "")
-    if msg_id:
-        tg.edit_msg(chat_id, msg_id, text, _teacher_home_kb("vi"))
-    else:
-        tg.send_msg(chat_id, text, keyboard=_teacher_home_kb("vi"))
 
 
 def _teacher_board(uid: int, chat_id: int, msg_id: int | None, class_id: int) -> None:
@@ -1539,6 +1406,9 @@ def _handle_command(uid: int, chat_id: int, tg_user: dict, text: str) -> None:
             tg.send_msg(chat_id, _t("vi", "lm2.err.no_student"), keyboard=_home_kb("vi"))
             return
         lang = _lang_of(student)
+        if not lm2db.demo_mode_enabled():
+            tg.send_msg(chat_id, _t(lang, "lm2.demo.disabled"), keyboard=_home_kb(lang))
+            return
         if not _is_demo_student(student):
             tg.send_msg(chat_id, _t(lang, "lm2.demo.only"), keyboard=_home_kb(lang))
             return
@@ -1596,16 +1466,15 @@ def _handle_command(uid: int, chat_id: int, tg_user: dict, text: str) -> None:
         if not teacher:
             tg.send_msg(chat_id, _t("vi", "lm2.teacher.no_permission"), keyboard=_home_kb("vi"))
             return
-        if cmd == "/createclass":
-            _teacher_create_prompt(uid, chat_id)
-        elif cmd == "/classes":
+        if cmd in ("/createclass", "/move_student"):
+            tg.send_msg(chat_id, _t("vi", "lm2.teacher.web_only"), keyboard=_teacher_home_kb("vi"))
+            return
+        if cmd == "/classes":
             _teacher_classes_view(uid, chat_id, None)
         elif cmd == "/report":
             _teacher_class_picker(uid, chat_id, None, "tc|rep", "lm2.teacher.report_pick_class")
         elif cmd == "/students":
             _teacher_class_picker(uid, chat_id, None, "tc|stu_list", "lm2.teacher.students_pick_class")
-        elif cmd == "/move_student":
-            _teacher_move_classes(uid, chat_id, None)
         return
     if cmd == "/skip":
         return
@@ -1635,9 +1504,6 @@ def _handle_state_text(session: dict, uid: int, chat_id: int, tg_user: dict, tex
         new_time = f"{parsed // 60:02d}:{parsed % 60:02d}"
         payload["reminder_time"] = new_time
         _show_ob_confirm(chat_id, uid, payload)
-        return
-    if state == "class_name":
-        _teacher_validate_new_class(uid, chat_id, text)
         return
     if state == "note_input":
         if _save_note_from_text(uid, chat_id, text, _lang_of(lm2db.get_student(uid))):
@@ -1948,17 +1814,9 @@ def _teacher_callback(uid: int, chat_id: int, msg_id: int | None, cb_id: str, pa
         tg.answer_cb(cb_id, "")
         _show(chat_id, msg_id, _t("vi", "lm2.help.teacher"), _teacher_home_kb("vi"))
         return
-    if action == "create":
+    if action in ("create", "create_ok", "create_cancel", "move", "mv1", "mv2", "mv3", "mv4"):
         tg.answer_cb(cb_id, "")
-        _teacher_create_prompt(uid, chat_id)
-        return
-    if action == "create_ok":
-        _teacher_create_ok(uid, chat_id, msg_id, cb_id)
-        return
-    if action == "create_cancel":
-        lm2db.clear_session(uid)
-        tg.answer_cb(cb_id, "")
-        _show(chat_id, msg_id, _t("vi", "lm2.teacher.create_cancelled"), _teacher_home_kb("vi"))
+        _show(chat_id, msg_id, _t("vi", "lm2.teacher.web_only"), _teacher_home_kb("vi"))
         return
     if action == "settings":
         tg.answer_cb(cb_id, "")
@@ -2004,25 +1862,6 @@ def _teacher_callback(uid: int, chat_id: int, msg_id: int | None, cb_id: str, pa
     if action == "stu" and len(parts) >= 4:
         tg.answer_cb(cb_id, "")
         _teacher_student_detail(uid, chat_id, msg_id, int(parts[2]), int(parts[3]))
-        return
-    if action == "move":
-        tg.answer_cb(cb_id, "")
-        _teacher_move_classes(uid, chat_id, msg_id)
-        return
-    if action == "mv1" and len(parts) >= 3:
-        tg.answer_cb(cb_id, "")
-        _teacher_move_students(uid, chat_id, msg_id, int(parts[2]))
-        return
-    if action == "mv2" and len(parts) >= 4:
-        tg.answer_cb(cb_id, "")
-        _teacher_move_dest(uid, chat_id, msg_id, int(parts[2]), int(parts[3]))
-        return
-    if action == "mv3" and len(parts) >= 5:
-        tg.answer_cb(cb_id, "")
-        _teacher_move_confirm(uid, chat_id, msg_id, int(parts[2]), int(parts[3]), int(parts[4]))
-        return
-    if action == "mv4" and len(parts) >= 5:
-        _teacher_move_do(uid, chat_id, msg_id, cb_id, int(parts[2]), int(parts[3]), int(parts[4]))
         return
     if action == "streak":
         tg.answer_cb(cb_id, "")

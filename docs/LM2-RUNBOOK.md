@@ -8,6 +8,8 @@
    - Chạy **`sql/little_mary_v2.sql`** trong Supabase SQL Editor (idempotent, chỉ tạo bảng `lm2_*` + RPC + RLS lockdown; không drop bảng cũ).
    - **RLS:** file SQL bật RLS và revoke `anon`/`authenticated` trên mọi bảng + RPC `lm2_*` (service_role bypass RLS nên server vẫn chạy; publishable key không đọc/ghi trực tiếp được dữ liệu học viên). Nếu đã chạy SQL trước bản có RLS, **chạy lại `sql/little_mary_v2.sql`** (idempotent) để áp dụng RLS.
    - **Demo `/nextday`:** 2 RPC `lm2_rpc_confirm_day`/`lm2_rpc_mark_rest` đọc offset `demo:offset:<uid>` trong `lm2_bot_state` để chấp nhận ngày ảo cho lớp demo. Sau khi cập nhật code demo, **chạy lại `sql/little_mary_v2.sql`** một lần nữa để cập nhật 2 function này.
+   - **Duyệt đăng ký & chuyển lớp:** `sql/little_mary_v2.sql` thêm cột `lm2_class_memberships.approved` (default true cho dữ liệu cũ) và bảng `lm2_transfer_requests`. **Bắt buộc chạy lại `sql/little_mary_v2.sql`** sau khi deploy code mới để duyệt pending/chuyển lớp hoạt động. Nếu chưa chạy, học sinh mới đăng ký vẫn có thể lỗi vì cột `approved` chưa có.
+   - **Config demo:** `demo_mode` trong `content/settings.json` (mặc định true) hoặc nút **Demo mode** trên Super Admin (ghi `config:demo_mode` vào `lm2_bot_state`, có hiệu lực ngay không cần deploy). Tắt để `/nextday` bị khóa, lớp demo thành lớp bình thường và không sync Sheet inline.
    - Tạo lớp demo + tab Sheets: `python3 scripts/create_demo_class.py` (cần `.env.local` + `google-auth`). Script tạo `Class Demo`, lưu `demo:class_id`, gán `ADMIN_IDS` làm giáo viên, tạo tab `Class Demo`.
 2. **Vercel env** (Production; thêm Preview nếu cần) — xem bảng dưới.
 3. **Redeploy Production** để function đọc env mới và cài `google-auth` từ `requirements.txt`.

@@ -58,6 +58,12 @@ CREATE TABLE IF NOT EXISTS lm2_class_memberships (
 CREATE UNIQUE INDEX IF NOT EXISTS lm2_one_active_membership
     ON lm2_class_memberships(user_id) WHERE active;
 
+ALTER TABLE lm2_class_memberships
+    ADD COLUMN IF NOT EXISTS approved BOOLEAN NOT NULL DEFAULT TRUE;
+
+CREATE INDEX IF NOT EXISTS lm2_memberships_pending
+    ON lm2_class_memberships(approved, active);
+
 CREATE TABLE IF NOT EXISTS lm2_cycles (
     id BIGSERIAL PRIMARY KEY,
     user_id BIGINT NOT NULL REFERENCES lm2_students(user_id),
@@ -214,6 +220,22 @@ CREATE TABLE IF NOT EXISTS lm2_class_transfers (
     reason TEXT,
     transferred_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE TABLE IF NOT EXISTS lm2_transfer_requests (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES lm2_students(user_id),
+    from_class_id BIGINT REFERENCES lm2_classes(id),
+    to_class_id BIGINT NOT NULL REFERENCES lm2_classes(id),
+    reason TEXT,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+    requested_by_email TEXT,
+    decided_by_email TEXT,
+    decided_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS lm2_transfer_requests_status
+    ON lm2_transfer_requests(status, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS lm2_events (
     id BIGSERIAL PRIMARY KEY,

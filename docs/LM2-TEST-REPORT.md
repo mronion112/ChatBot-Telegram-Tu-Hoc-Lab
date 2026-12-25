@@ -6,7 +6,7 @@
 python3 -m unittest discover -s tests -v
 ```
 
-Kết quả: **72 tests OK**.
+Kết quả: **88 tests OK**.
 
 | File | Nội dung |
 |---|---|
@@ -15,9 +15,10 @@ Kết quả: **72 tests OK**.
 | `tests/test_scoring.py` | HH:MM, day_no theo lịch, streak liên tiếp/đứt/quay lại/cùng ngày, xếp hạng 1,2,2,4, mốc danh hiệu, validate tên lớp, Record Key, status labels, callback data ≤ 64 bytes |
 | `tests/test_report.py` | Hàng tab lớp 21 cột (☑/□, điểm, streak, vocab, note, Record Key), phân biệt COMPLETED/REST_DAY/UNCONFIRMED, Register Log 12 cột, báo cáo giáo viên, tổng kết Day 7, Dashboard, leaderboard |
 | `tests/test_bot_keyboards.py` | Keyboard học viên/giáo viên, callback data ≤ 64 bytes, nút mở tick `tick\|date` vs toggle `t\|date\|task`, `nk\|knot`, ngày chu kỳ kế tiếp, parse ngày, format toàn bộ template `lm2.*`, nút chuyển chế độ |
-| `tests/test_roles.py` | Giáo viên `/start`/lệnh học sinh dùng luồng học sinh; lệnh+nút giáo viên vẫn check quyền; `home_s`/`home_t`/`student_open`/`teacher_open`/legacy `home` routing; `/menu` ưu tiên dashboard học sinh nếu đã onboarding; plain text giáo viên+student lưu ghi chú |
+| `tests/test_roles.py` | Giáo viên `/start`/lệnh học sinh dùng luồng học sinh; lệnh+nút giáo viên vẫn check quyền; `/createclass`/`/move_student` + callback tạo/chuyển lớp báo dùng website; `home_s`/`home_t`/`student_open`/`teacher_open`/legacy `home` routing; `/menu` ưu tiên dashboard học sinh nếu đã onboarding; plain text giáo viên+student lưu ghi chú |
 | `tests/test_http_routing.py` | Phân loại `/api/admin`, `/api/cron`, `?cron=1`, `home`/Telegram POST, path bị rewrite; handle_admin (HTML/config/auth/dispatch/lỗi); handle_cron (503/401/seed/run/lỗi) |
-| `tests/test_demo_nextday.py` | `_today_for` theo offset; `/nextday` từ chối non-demo; demo Day1→Day2 tạo assignment + gửi daily; Day7→`_finalize_demo_cycle`; tổng kết Day7 + nút chọn knot; `_sync_demo_sheets` chỉ sync demo, nuốt lỗi Google; `_enqueue_daily_if_exists` gọi sync demo |
+| `tests/test_demo_nextday.py` | `_today_for` theo offset; `/nextday` từ chối non-demo; `/nextday` bị khóa khi `demo_mode=false`; demo Day1→Day2 tạo assignment + gửi daily; Day7→`_finalize_demo_cycle`; tổng kết Day7 + nút chọn knot; `_sync_demo_sheets` chỉ sync demo, nuốt lỗi Google; `_enqueue_daily_if_exists` gọi sync demo |
+| `tests/test_admin_approvals.py` | Pending view; approve 1/tất cả (start cycle, event, Register Log, notify); reject; add student trực tiếp + validation; create class + duplicate; tạo/duyệt yêu cầu chuyển lớp; đổi lớp trực tiếp; set demo mode; onboarding tạo pending; `/today` hiện thông báo chờ duyệt; demo_mode helpers |
 | `tests/test_sheets_logic.py` | Range quote tên tab, cấu trúc request format light (header/banding/filter/width/conditional status), tạo tab mới vs tab trống vs tab custom (không ghi đè), không re-apply design khi flag true, dedup sync theo Record Key (batch update/append) |
 | `tests/test_timezone_no_ai.py` | Biên ngày GMT+7 (23:59 / 00:00 UTC), fallback i18n vi, grep audit không import/call AI trong workflow mới & entrypoints |
 
@@ -42,6 +43,10 @@ Kết quả: **72 tests OK**.
 - RLS đã test trên Postgres 16 tạm (giả lập role `anon`, `authenticated`, `service_role BYPASSRLS`): 27 bảng bật RLS; `anon` đọc bảng bị `insufficient_privilege` và gọi RPC bị chặn; `service_role` đọc bảng + gọi RPC OK.
 - Demo `/nextday` RPC đã test trên Postgres 16 tạm: không offset → `date_closed`; có `demo:offset:<uid>=1` → `lm2_rpc_confirm_day`/`lm2_rpc_mark_rest` chấp nhận ngày `today+1` và ghi status đúng.
 - Lớp demo `Class Demo` (id 4) đã tạo trong Supabase + tab `Class Demo` trong Google Sheets (sync ready, design applied), gán 2 ADMIN_IDS làm giáo viên, lưu `demo:class_id`.
+- Schema mới (cột `lm2_class_memberships.approved`, bảng `lm2_transfer_requests`) đã test apply 2 lần liên tiếp (idempotent) trên Postgres 16 tạm với role Supabase: mặc định `approved=true` cho membership cũ, RLS bật cho bảng mới, luồng pending → approve → start cycle → transfer request → approve transfer chạy đúng.
+- Smoke test admin read-only trên Supabase production sau khi thêm code: `public_config` có 5 knots + CEFR; `overview` OK (`demo_mode=true`); `pending_memberships` OK; `transfer_requests` trả `needs_sql=true` do chưa chạy lại SQL (đúng dự kiến).
+- Chrome/JS: script admin UI đã kiểm tra `node --check` OK.
+- Lỗi `/nextday` ngày 25/12/2026: user bấm `/nextday` (offset=1, assignment 26/12 đã tạo) nhưng khi xác nhận Day 2 nhận "Ngày này đã kết thúc" — do Supabase RPC `lm2_rpc_confirm_day` vẫn là bản cũ (chưa chạy lại `sql/little_mary_v2.sql`), so ngày ảo 26/12 với ngày thật 25/12. Đã xác nhận trạng thái DB đúng; cần chạy lại SQL thì RPC mới nhận offset.
 - Việc còn phải làm trên production: chạy lại `sql/little_mary_v2.sql` (để áp RLS), thêm `GOOGLE_SERVICE_ACCOUNT_JSON` + `GOOGLE_SPREADSHEET_ID` trên Vercel Production → Redeploy, tạo Supabase Auth user + `lm2_admins`/`SUPER_ADMIN_EMAILS`, rồi trigger `seed_all` (nút admin/curl CRON_SECRET) + chạy `/api/cron` để sync Sheets; tùy chọn set `TELEGRAM_WEBHOOK_SECRET` + setWebhook.
 - Chưa seed mock/ghi Sheets thật vì chưa có `CRON_SECRET`/admin Auth token trong workspace.
 

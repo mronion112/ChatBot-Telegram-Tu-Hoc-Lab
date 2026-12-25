@@ -67,6 +67,31 @@ class TestRoleRouting(unittest.TestCase):
         picker.assert_called_once()
         self.assertEqual(picker.call_args[0][3], "tc|rep")
 
+    def test_teacher_mutation_commands_are_web_only(self):
+        for command in ("/createclass", "/move_student"):
+            with patch.object(lm2bot.lm2db, "is_teacher", return_value=True), \
+                 patch.object(lm2bot.lm2db, "get_student", return_value={"onboarding_done": True, "lang": "vi"}), \
+                 patch.object(lm2bot.tg, "send_msg",
+                              side_effect=lambda chat_id, t, keyboard=None: sent.append((t, keyboard))):
+                sent = []
+                lm2bot._handle_command(100, 100, {"id": 100}, command)
+            self.assertTrue(any("website Super Admin" in t for t, _ in sent), command)
+
+    def test_teacher_mutation_callbacks_are_web_only(self):
+        cb = {
+            "id": "cb1", "from": {"id": 100},
+            "message": {"chat": {"id": 100, "type": "private"}},
+            "data": "tc|move",
+        }
+        sent = []
+        with patch.object(lm2bot.tg, "answer_cb"), \
+             patch.object(lm2bot.lm2db, "is_teacher", return_value=True), \
+             patch.object(lm2bot.lm2db, "get_student", return_value={"onboarding_done": True, "lang": "vi"}), \
+             patch.object(lm2bot.tg, "send_msg",
+                          side_effect=lambda chat_id, t, keyboard=None: sent.append(t)):
+            lm2bot._handle_callback(cb)
+        self.assertTrue(any("website Super Admin" in t for t in sent))
+
     def test_teacher_plain_text_saves_note_like_student(self):
         msg = {"chat": {"id": 100, "type": "private"}, "text": "ghi chú thử"}
         with patch.object(lm2bot.lm2db, "get_session", return_value=None), \

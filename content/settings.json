@@ -9,5 +9,6 @@
     { "days": 100, "name": "Huyền thoại Tự Học Lab" }
   ],
   "default_reminder_time": "10:00",
-  "teacher_report_time": "21:00"
+  "teacher_report_time": "21:00",
+  "demo_mode": true
 }

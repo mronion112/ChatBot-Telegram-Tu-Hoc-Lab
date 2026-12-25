@@ -116,6 +116,17 @@ def set_state(key: str, value) -> None:
     sb_upsert("lm2_bot_state", {"key": key, "value": value, "updated_at": utc_iso()}, "key")
 
 
+def demo_mode_enabled() -> bool:
+    value = get_state("config:demo_mode")
+    if value is None:
+        return bool(content.settings().get("demo_mode", True))
+    return bool(value)
+
+
+def set_demo_mode(enabled: bool) -> None:
+    set_state("config:demo_mode", bool(enabled))
+
+
 def demo_class_id() -> int | None:
     value = get_state("demo:class_id")
     try:
@@ -129,6 +140,8 @@ def set_demo_class_id(class_id: int) -> None:
 
 
 def demo_offset(user_id: int) -> int:
+    if not demo_mode_enabled():
+        return 0
     value = get_state(f"demo:offset:{int(user_id)}")
     try:
         return int(value or 0)
@@ -141,14 +154,14 @@ def set_demo_offset(user_id: int, offset: int) -> None:
 
 
 def is_demo_class(cls: dict | None) -> bool:
-    if not cls:
+    if not cls or not demo_mode_enabled():
         return False
     did = demo_class_id()
     return did is not None and int(cls.get("id") or 0) == did
 
 
 def is_demo_student(user_id: int) -> bool:
-    mem = active_membership(user_id)
+    mem = approved_membership(user_id)
     if not mem:
         return False
     return is_demo_class(get_class(int(mem["class_id"])))
@@ -256,7 +269,31 @@ def save_student(user_id: int, patch: dict, insert: bool = False) -> None:
 def active_membership(user_id: int) -> dict | None:
     return sb_select_one(
         "lm2_class_memberships",
-        {"user_id": f"eq.{user_id}", "active": "eq.true", "select": "id,class_id,user_id,joined_at"},
+        {"user_id": f"eq.{int(user_id)}", "active": "eq.true"},
+    )
+
+
+def approved_membership(user_id: int) -> dict | None:
+    mem = active_membership(user_id)
+    if mem and mem.get("approved", True):
+        return mem
+    return None
+
+
+def pending_memberships() -> list[dict]:
+    rows = sb_select_all(
+        "lm2_class_memberships",
+        {"active": "eq.true", "order": "id.asc"},
+    )
+    return [r for r in rows if not r.get("approved", True)]
+
+
+def set_membership_approved(membership_id: int, approved: bool) -> None:
+    sb_patch(
+        "lm2_class_memberships",
+        {"id": f"eq.{int(membership_id)}"},
+        {"approved": bool(approved), "left_at": None if approved else utc_iso(),
+         "active": True if approved else False},
     )
 
 
@@ -348,8 +385,9 @@ def class_teachers(class_id: int) -> list[dict]:
 def class_students(class_id: int) -> list[tuple[dict, dict]]:
     memberships = sb_select_all(
         "lm2_class_memberships",
-        {"class_id": f"eq.{int(class_id)}", "active": "eq.true", "select": "id,class_id,user_id,joined_at"},
+        {"class_id": f"eq.{int(class_id)}", "active": "eq.true"},
     )
+    memberships = [m for m in memberships if m.get("approved", True)]
     if not memberships:
         return []
     students = students_by_ids([int(m["user_id"]) for m in memberships])
@@ -370,13 +408,17 @@ def class_name_exists(name_key: str) -> bool:
     return sb_select_one("lm2_classes", {"name_key": f"eq.{name_key}"}) is not None
 
 
-def add_membership(user_id: int, class_id: int) -> None:
+def add_membership(user_id: int, class_id: int, approved: bool = True) -> None:
     existing = active_membership(user_id)
     if existing is not None:
         if int(existing.get("class_id") or 0) == int(class_id):
+            if approved and not existing.get("approved", True):
+                sb_patch("lm2_class_memberships", {"id": f"eq.{int(existing['id'])}"}, {"approved": True})
             return
         sb_patch("lm2_class_memberships", {"id": f"eq.{int(existing['id'])}"}, {"active": False, "left_at": utc_iso()})
-    sb_insert("lm2_class_memberships", {"class_id": int(class_id), "user_id": int(user_id), "active": True})
+    sb_insert("lm2_class_memberships", {
+        "class_id": int(class_id), "user_id": int(user_id), "active": True, "approved": bool(approved),
+    })
 
 
 def class_report_data(class_id: int, local_date) -> dict:
@@ -561,7 +603,7 @@ def ensure_daily_assignment(student: dict, local_date) -> dict | None:
     day_no = (local_date - start_d).days + 1
     if day_no < 1 or day_no > 7:
         return None
-    mem = active_membership(uid)
+    mem = approved_membership(uid)
     if not mem:
         return None
     snapshot = content.task_snapshot(day_no, cycle["knot"])

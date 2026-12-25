@@ -68,8 +68,10 @@ class TestBotKeyboards(unittest.TestCase):
         self.assertIn("teacher_open", self._all_callbacks(lm2bot._student_kb("vi", True)))
         teacher_cbs = self._all_callbacks(lm2bot._teacher_kb("vi"))
         for expected in ("tc|classes", "tc|report_today", "tc|report_date", "tc|students",
-                         "tc|move", "tc|streak", "tc|create", "tc|settings", "tc|help", "student_open"):
+                         "tc|streak", "tc|settings", "tc|help", "student_open"):
             self.assertIn(expected, teacher_cbs)
+        for removed in ("tc|move", "tc|create"):
+            self.assertNotIn(removed, teacher_cbs)
         self.assertEqual([b["callback_data"] for row in lm2bot._home_kb("vi") for b in row], ["home_s"])
         self.assertEqual([b["callback_data"] for row in lm2bot._teacher_home_kb("vi") for b in row], ["home_t"])
 
