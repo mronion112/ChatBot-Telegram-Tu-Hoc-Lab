@@ -116,6 +116,65 @@ def set_state(key: str, value) -> None:
     sb_upsert("lm2_bot_state", {"key": key, "value": value, "updated_at": utc_iso()}, "key")
 
 
+def demo_class_id() -> int | None:
+    value = get_state("demo:class_id")
+    try:
+        return int(value) if value is not None else None
+    except Exception:
+        return None
+
+
+def set_demo_class_id(class_id: int) -> None:
+    set_state("demo:class_id", int(class_id))
+
+
+def demo_offset(user_id: int) -> int:
+    value = get_state(f"demo:offset:{int(user_id)}")
+    try:
+        return int(value or 0)
+    except Exception:
+        return 0
+
+
+def set_demo_offset(user_id: int, offset: int) -> None:
+    set_state(f"demo:offset:{int(user_id)}", int(offset))
+
+
+def is_demo_class(cls: dict | None) -> bool:
+    if not cls:
+        return False
+    did = demo_class_id()
+    return did is not None and int(cls.get("id") or 0) == did
+
+
+def is_demo_student(user_id: int) -> bool:
+    mem = active_membership(user_id)
+    if not mem:
+        return False
+    return is_demo_class(get_class(int(mem["class_id"])))
+
+
+def close_day_unconfirmed(assignment: dict) -> bool:
+    rows = sb_upsert(
+        "lm2_daily_status",
+        {
+            "user_id": int(assignment["user_id"]),
+            "local_date": str(assignment["local_date"])[:10],
+            "assignment_id": int(assignment["id"]),
+            "class_id": int(assignment["class_id"]),
+            "cycle_id": int(assignment["cycle_id"]),
+            "day_no": int(assignment["day_no"]),
+            "status": "UNCONFIRMED",
+            "completed_count": 0,
+            "confirmed_at": None,
+            "points_awarded": 0,
+        },
+        "user_id,local_date",
+        ignore=True,
+    )
+    return bool(rows)
+
+
 # ---------- outbox ----------
 
 def enqueue_outbox(record_key: str, kind: str, payload: dict) -> None:

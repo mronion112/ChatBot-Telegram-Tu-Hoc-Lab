@@ -59,6 +59,8 @@ def _send_reminders(today, now_dt, deadline) -> dict:
         uid = int(student["user_id"])
         if student.get("is_mock"):
             continue
+        if lm2db.is_demo_student(uid):
+            continue
         rtime = student.get("reminder_time") or content.default_reminder_time()
         rmin = lm2scoring.parse_hhmm(rtime)
         if rmin is None or now_min < rmin:
@@ -95,6 +97,8 @@ def _day7_summaries(today, deadline) -> dict:
         uid = int(cycle["user_id"])
         student = lm2db.get_student(uid)
         if not student or not student.get("active") or not student.get("onboarding_done"):
+            continue
+        if lm2db.is_demo_student(uid):
             continue
         start_d = vn_dt(cycle["start_date"]).date()
         end_d = start_d + timedelta(days=6)
@@ -150,6 +154,8 @@ def _award_badges(deadline) -> dict:
         student = students.get(uid)
         if not student or not student.get("active"):
             continue
+        if lm2db.is_demo_student(uid):
+            continue
         cur = int(row.get("current_streak") or 0)
         have = {int(b.get("milestone_days") or 0) for b in existing_badges.get(uid, [])}
         missing = [m["days"] for m in milestones if int(m["days"]) <= cur and int(m["days"]) not in have]
@@ -181,6 +187,8 @@ def _teacher_reports(today, now_dt, deadline) -> dict:
     for cls in lm2db.active_classes():
         if deadline and time.monotonic() > deadline:
             break
+        if lm2db.is_demo_class(cls):
+            continue
         teachers = lm2db.class_teachers(int(cls["id"]))
         for teacher in teachers:
             if deadline and time.monotonic() > deadline:

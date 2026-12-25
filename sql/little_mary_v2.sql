@@ -325,7 +325,8 @@ LANGUAGE plpgsql
 AS $$
 DECLARE
     v_now TIMESTAMPTZ := NOW();
-    v_today DATE := (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::DATE;
+    v_today DATE;
+    v_offset INT := 0;
     v_a lm2_daily_assignments%ROWTYPE;
     v_s lm2_daily_status%ROWTYPE;
     v_streak lm2_streak_state%ROWTYPE;
@@ -339,6 +340,8 @@ DECLARE
     v_cur INT := 0;
     v_long INT := 0;
 BEGIN
+    SELECT COALESCE((SELECT (value #>> '{}')::int FROM lm2_bot_state WHERE key = 'demo:offset:' || p_user_id), 0) INTO v_offset;
+    v_today := (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::DATE + v_offset;
     IF p_local_date IS NULL OR p_local_date <> v_today THEN
         RETURN jsonb_build_object('ok', FALSE, 'error', 'date_closed');
     END IF;
@@ -454,10 +457,13 @@ LANGUAGE plpgsql
 AS $$
 DECLARE
     v_now TIMESTAMPTZ := NOW();
-    v_today DATE := (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::DATE;
+    v_today DATE;
+    v_offset INT := 0;
     v_a lm2_daily_assignments%ROWTYPE;
     v_s lm2_daily_status%ROWTYPE;
 BEGIN
+    SELECT COALESCE((SELECT (value #>> '{}')::int FROM lm2_bot_state WHERE key = 'demo:offset:' || p_user_id), 0) INTO v_offset;
+    v_today := (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::DATE + v_offset;
     IF p_local_date IS NULL OR p_local_date <> v_today THEN
         RETURN jsonb_build_object('ok', FALSE, 'error', 'date_closed');
     END IF;

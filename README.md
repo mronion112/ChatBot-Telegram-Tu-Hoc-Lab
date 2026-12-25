@@ -93,6 +93,7 @@ Chi tiết & xử lý lỗi: `docs/LM2-RUNBOOK.md`.
 ### Học viên
 - `/start` — onboarding học sinh (quyền riêng tư → tên (bỏ qua được) → lớp → CEFR A1–C1 → 1 trong 5 nút thắt → giờ nhắc, mặc định 10:00 → xác nhận). Đã đăng ký thì mở dashboard học sinh, không tạo duplicate. **Giáo viên cũng dùng được `/start` như học sinh** để test luồng.
 - `/menu`, `/today`, `/progress`, `/streak`, `/vocab`, `/settings`, `/help`; `/note_prev <nội dung>` lưu ghi chú muộn cho hôm qua (không đổi điểm/Streak).
+- **Lớp demo `Class Demo`:** dùng để test full pipeline (đăng ký → nhận task → tick → 7 ngày). Học viên trong lớp demo có thêm lệnh `/nextday` để chuyển sang ngày thử nghiệm kế tiếp (không cần chờ 7 ngày thật); hết Day 7 sẽ gửi tổng kết + chọn nút thắt kế tiếp. Cron nhắc/báo cáo tự động bỏ qua lớp demo; Dashboard không tính lớp demo; tab `Class Demo` vẫn sync Google Sheets bình thường.
 - Mỗi ngày nhận tin mở đầu Day hiện tại + đúng 3 task của nút thắt; mở chi tiết; **tick nhiều task** bằng inline keyboard rồi bấm Xác nhận; dùng nút 🌙 Hôm nay mình nghỉ.
 - Tick ≥1 task chính trong ngày → +5 điểm **một lần/ngày** (ledger idempotent) và Streak +1. Tick 2/3 việc không cộng thêm. Có thể chỉnh lựa chọn trong ngày trước khi chốt mà không cộng điểm/Streak lần hai.
 - Bỏ lỡ không học bù; `REST_DAY` và `UNCONFIRMED` không tăng Streak và được báo cáo khác nhau.
@@ -128,7 +129,7 @@ Chi tiết & xử lý lỗi: `docs/LM2-RUNBOOK.md`.
 ```bash
 python3 -m unittest discover -s tests -v
 ```
-Kết quả hiện tại: 64 unit tests OK; integration test đã chạy trên Postgres 16 + PostgREST 12.2.3 tạm (mock Telegram, Google tắt) đều pass. Các test cần production credentials được liệt kê trong `docs/LM2-TEST-REPORT.md`.
+Kết quả hiện tại: 69 unit tests OK; integration test đã chạy trên Postgres 16 + PostgREST 12.2.3 tạm (mock Telegram, Google tắt) đều pass. Các test cần production credentials được liệt kê trong `docs/LM2-TEST-REPORT.md`.
 
 ## Nâng cấp từ phiên bản cũ
 

@@ -17,3 +17,4 @@
 15. Xác minh `TELEGRAM_WEBHOOK_SECRET` được bật khi env có giá trị (bắt buộc setWebhook kèm `secret_token`).
 16. Ghi chú muộn: `/note_prev <nội dung>` lưu ghi chú cho ngày hôm qua (`is_late=true`), không sửa daily status/điểm/Streak; giáo viên xem trong báo cáo ngày liên quan và cột Comment sheet. Ghi chú thường (text/📝) gắn ngày hiện tại.
 17. Rate limit tối thiểu: ghi chú 1 giây/lần, tự nhập từ vựng 2 giây/lần; các callback còn lại dựa vào idempotency/unique constraint.
+18. Lớp demo: `Class Demo` (lưu `demo:class_id` trong `lm2_bot_state`) dùng để test full pipeline; `/nextday` chỉ dành cho học viên lớp demo, cộng offset `demo:offset:<uid>` để dịch ngày ảo (RPC confirm/rest chấp nhận ngày ảo theo offset). Cron nhắc/Day7/báo cáo giáo viên/badges bỏ qua lớp demo; Dashboard không tính lớp demo; tab `Class Demo` vẫn sync Sheets. Khi hết Day 7, `/nextday` gửi tổng kết + nút chọn nút thắt kế tiếp.

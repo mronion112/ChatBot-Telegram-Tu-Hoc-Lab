@@ -7,6 +7,8 @@
    - Không sửa/chạy lại `sql/little_mary.sql` nếu bảng `mary_*` đã tồn tại.
    - Chạy **`sql/little_mary_v2.sql`** trong Supabase SQL Editor (idempotent, chỉ tạo bảng `lm2_*` + RPC + RLS lockdown; không drop bảng cũ).
    - **RLS:** file SQL bật RLS và revoke `anon`/`authenticated` trên mọi bảng + RPC `lm2_*` (service_role bypass RLS nên server vẫn chạy; publishable key không đọc/ghi trực tiếp được dữ liệu học viên). Nếu đã chạy SQL trước bản có RLS, **chạy lại `sql/little_mary_v2.sql`** (idempotent) để áp dụng RLS.
+   - **Demo `/nextday`:** 2 RPC `lm2_rpc_confirm_day`/`lm2_rpc_mark_rest` đọc offset `demo:offset:<uid>` trong `lm2_bot_state` để chấp nhận ngày ảo cho lớp demo. Sau khi cập nhật code demo, **chạy lại `sql/little_mary_v2.sql`** một lần nữa để cập nhật 2 function này.
+   - Tạo lớp demo + tab Sheets: `python3 scripts/create_demo_class.py` (cần `.env.local` + `google-auth`). Script tạo `Class Demo`, lưu `demo:class_id`, gán `ADMIN_IDS` làm giáo viên, tạo tab `Class Demo`.
 2. **Vercel env** (Production; thêm Preview nếu cần) — xem bảng dưới.
 3. **Redeploy Production** để function đọc env mới và cài `google-auth` từ `requirements.txt`.
 4. **Set webhook** (kèm secret_token nếu có):

@@ -16,6 +16,13 @@
 
 Lệnh: `/menu` `/today` `/progress` `/streak` `/vocab` `/settings` `/help`.
 
+## Lớp demo (test 7 ngày nhanh)
+
+- Trong `/start`, chọn lớp **Class Demo** (lớp demo riêng, có tab Google Sheets riêng).
+- Làm task như bình thường: `/today` → tick → Xác nhận.
+- Gõ `/nextday` để chuyển sang ngày thử nghiệm kế tiếp (Day 2, 3, ... 7) ngay lập tức. Hết Day 7 bot gửi tổng kết và nút chọn nút thắt cho chu kỳ tiếp theo.
+- `/nextday` chỉ hoạt động với học viên đang ở lớp demo; lớp thật không bị ảnh hưởng.
+
 ## Giáo viên
 
 - Được Super Admin/ADMIN_IDS phân quyền theo Telegram numeric user ID.

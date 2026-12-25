@@ -4,7 +4,7 @@ import re
 from datetime import date, datetime, timedelta
 
 from . import content, lm2db, lm2report, lm2scoring, tg
-from .core import log_event, vn_dt, vn_today
+from .core import log_event, utc_iso, vn_dt, vn_today
 from .i18n import t
 
 CALLBACK_LESSON_KEYS = ["A1", "A2", "B1", "B2", "C1"]
@@ -53,6 +53,17 @@ def _username_of(tg_user: dict) -> str | None:
 
 def _lang_of(student_or_none: dict | None) -> str:
     return (student_or_none or {}).get("lang") or "vi"
+
+
+def _today_for(student: dict | None) -> date:
+    uid = int((student or {}).get("user_id") or 0)
+    offset = lm2db.demo_offset(uid) if uid else 0
+    return vn_today() + timedelta(days=offset)
+
+
+def _is_demo_student(student: dict | None) -> bool:
+    uid = int((student or {}).get("user_id") or 0)
+    return bool(uid and lm2db.is_demo_student(uid))
 
 
 def _knot_label(key: str) -> str:
@@ -371,7 +382,7 @@ def show_today(uid: int, chat_id: int, msg_id: int | None = None) -> None:
     if open_cycle and open_cycle.get("status") == "awaiting_next":
         _show(chat_id, msg_id, _t(lang, "lm2.daily.awaiting"), _awaiting_kb(lang))
         return
-    today = vn_today()
+    today = _today_for(student)
     assignment = _ensure_assignment(uid, today)
     if not assignment:
         _show(chat_id, msg_id, _t(lang, "lm2.daily.ended"), _home_kb(lang))
@@ -449,7 +460,7 @@ def _send_badge_congrats(uid: int, lang: str, newly: list[dict]) -> None:
 def _confirm_day_callback(uid: int, chat_id: int, msg_id: int | None, cb_id: str, d: date) -> None:
     student = lm2db.get_student(uid)
     lang = _lang_of(student)
-    today = vn_today()
+    today = _today_for(student)
     if d != today:
         tg.answer_cb(cb_id, _t(lang, "lm2.tick.date_closed"), alert=True)
         return
@@ -498,7 +509,7 @@ def _confirm_day_callback(uid: int, chat_id: int, msg_id: int | None, cb_id: str
 def _rest_day_callback(uid: int, chat_id: int, msg_id: int | None, cb_id: str, d: date) -> None:
     student = lm2db.get_student(uid)
     lang = _lang_of(student)
-    today = vn_today()
+    today = _today_for(student)
     if d != today:
         tg.answer_cb(cb_id, _t(lang, "lm2.tick.date_closed"), alert=True)
         return
@@ -537,7 +548,7 @@ def _task_detail_callback(uid: int, chat_id: int, d: date, task_id: str) -> None
 def _toggle_tick_callback(uid: int, chat_id: int, msg_id: int | None, cb_id: str, d: date, task_id: str) -> None:
     student = lm2db.get_student(uid)
     lang = _lang_of(student)
-    today = vn_today()
+    today = _today_for(student)
     if d != today:
         tg.answer_cb(cb_id, _t(lang, "lm2.tick.date_closed"), alert=True)
         return
@@ -561,7 +572,7 @@ def _progress_text(student: dict, cycle: dict, lang: str) -> str:
     statuses = lm2db.cycle_statuses(cycle["id"])
     by_day = {int(s.get("day_no") or 0): s for s in statuses}
     start_d = vn_dt(cycle["start_date"]).date()
-    today = vn_today()
+    today = _today_for(student)
     lines = [_t(lang, "lm2.progress.title", start=lm2scoring.ddmmyyyy(start_d),
                  day=max(1, min(7, lm2scoring.day_no_for(start_d, today))))]
     for day in range(1, 8):
@@ -698,7 +709,7 @@ def _save_note_from_text(uid: int, chat_id: int, text: str, lang: str) -> bool:
         tg.send_msg(chat_id, _t(lang, "lm2.notes.too_long"))
         return False
     student = lm2db.get_student(uid) or {}
-    today = vn_today()
+    today = _today_for(student)
     cycle = lm2db.active_cycle(uid)
     day_no = None
     cycle_id = None
@@ -757,10 +768,10 @@ def _knot_menu(uid: int, chat_id: int, msg_id: int | None = None) -> None:
     _show(chat_id, msg_id, _t(lang, "lm2.knot.title"), rows)
 
 
-def _next_cycle_start(open_cycle: dict) -> date:
+def _next_cycle_start(open_cycle: dict, today: date | None = None) -> date:
     prev_start = vn_dt(open_cycle["start_date"]).date()
     planned = prev_start + timedelta(days=7)
-    return max(vn_today(), planned)
+    return max(today or vn_today(), planned)
 
 
 def _set_next_knot(uid: int, chat_id: int, msg_id: int | None, knot: str) -> None:
@@ -771,12 +782,12 @@ def _set_next_knot(uid: int, chat_id: int, msg_id: int | None, knot: str) -> Non
     lm2db.save_student(uid, {"next_knot": knot})
     open_cycle = lm2db.open_cycle(uid)
     if open_cycle and open_cycle.get("status") == "awaiting_next":
-        start_d = _next_cycle_start(open_cycle)
+        start_d = _next_cycle_start(open_cycle, _today_for(student))
         res = lm2db.rpc("lm2_rpc_start_cycle", {
             "p_user_id": uid, "p_knot": knot, "p_start_date": start_d.isoformat(),
         })
         if res.get("ok"):
-            lm2db.save_student(uid, {"next_knot": None})
+            lm2db.save_student(uid, {"next_knot": None, "knot": knot})
             _show(chat_id, msg_id,
                   _t(lang, "lm2.knot.awaiting_saved", knot=content.knot_name(knot),
                      date=lm2scoring.ddmmyyyy(start_d)),
@@ -888,13 +899,14 @@ def _vocab_add(uid: int, chat_id: int, cb_id: str, bank_index: int) -> None:
         tg.answer_cb(cb_id, _t(lang, "lm2.vocab.input_invalid"), alert=True)
         return
     word = words[bank_index]
+    today = _today_for(student)
     added = lm2db.add_student_vocab(
-        uid, vn_today(), word["word"], meaning_vi=word.get("meaning_vi"),
+        uid, today, word["word"], meaning_vi=word.get("meaning_vi"),
         ipa=word.get("ipa"), cefr=word.get("cefr"), pos=word.get("pos"),
         example_en=word.get("example_en") or None, topic=word.get("topic") or "general",
         added_by="student",
     )
-    _enqueue_daily_if_exists(uid, vn_today())
+    _enqueue_daily_if_exists(uid, today)
     if added:
         tg.answer_cb(cb_id, _t(lang, "lm2.vocab.added", word=word["word"]))
     else:
@@ -944,11 +956,12 @@ def _vocab_save_input(uid: int, chat_id: int, text: str) -> None:
     if not word or len(word) > 80:
         tg.send_msg(chat_id, _t(lang, "lm2.vocab.input_invalid"))
         return
+    today = _today_for(student)
     added = lm2db.add_student_vocab(
-        uid, vn_today(), word, meaning_vi=None, ipa=None, cefr=(student or {}).get("cefr_level"),
+        uid, today, word, meaning_vi=None, ipa=None, cefr=(student or {}).get("cefr_level"),
         added_by="student",
     )
-    _enqueue_daily_if_exists(uid, vn_today())
+    _enqueue_daily_if_exists(uid, today)
     lm2db.clear_session(uid)
     if added:
         tg.send_msg(chat_id, _t(lang, "lm2.vocab.input_saved", word=word))
@@ -965,7 +978,7 @@ def _vocab_quiz_start(uid: int, chat_id: int, msg_id: int | None) -> None:
     if not saved:
         _show(chat_id, msg_id, _t(lang, "lm2.vocab.quiz_none"), _home_kb(lang))
         return
-    rng = random.Random(f"{uid}:{vn_today().isoformat()}:{len(saved)}")
+    rng = random.Random(f"{uid}:{_today_for(student).isoformat()}:{len(saved)}")
     target = rng.choice(saved)
     correct = str(target.get("meaning_vi")).strip()
     level = student.get("cefr_level") or "A1"
@@ -1047,19 +1060,37 @@ def _day7_choose(uid: int, chat_id: int, msg_id: int | None, cb_id: str, knot: s
         return
     res = lm2db.rpc("lm2_rpc_start_cycle", {
         "p_user_id": uid, "p_knot": knot,
-        "p_start_date": _next_cycle_start(open_cycle).isoformat(),
+        "p_start_date": _next_cycle_start(open_cycle, _today_for(student)).isoformat(),
     })
     if not res.get("ok"):
         tg.answer_cb(cb_id, _t(lang, "lm2.day7.already"), alert=True)
         return
-    lm2db.save_student(uid, {"next_knot": None})
+    lm2db.save_student(uid, {"next_knot": None, "knot": knot})
     tg.answer_cb(cb_id, "")
-    start_d = _next_cycle_start(open_cycle)
+    start_d = _next_cycle_start(open_cycle, _today_for(student))
     text = _t(lang, "lm2.day7.chosen", knot=content.knot_name(knot), date=lm2scoring.ddmmyyyy(start_d))
     if msg_id:
         tg.edit_msg(chat_id, msg_id, text, _home_kb(lang))
     else:
         tg.send_msg(chat_id, text, keyboard=_home_kb(lang))
+
+
+def _finalize_demo_cycle(uid: int, chat_id: int, student: dict, cycle: dict) -> None:
+    lang = _lang_of(student)
+    start_d = vn_dt(cycle["start_date"]).date()
+    for day in range(1, 8):
+        d = start_d + timedelta(days=day - 1)
+        asg = lm2db.today_assignment(uid, d)
+        if asg and not lm2db.day_status(uid, d):
+            if lm2db.close_day_unconfirmed(asg):
+                lm2db.enqueue_daily_record(int(asg["class_id"]), uid, d)
+    statuses = lm2db.cycle_statuses(int(cycle["id"]))
+    total = lm2db.points_total(uid)
+    streak = lm2db.streak_state(uid)
+    badges = lm2db.badges_for(uid)
+    lm2db.patch_cycle(int(cycle["id"]), {"status": "awaiting_next", "summary_sent_at": utc_iso()})
+    text = lm2report.day7_summary_text(student, cycle, statuses, total, streak, badges, with_choice=True)
+    tg.send_msg(chat_id, text, keyboard=_awaiting_kb(lang))
 
 
 # ============================================================
@@ -1258,7 +1289,7 @@ def _teacher_student_detail(uid: int, chat_id: int, msg_id: int | None, class_id
     cycle_text = ""
     if cycle:
         start_d = vn_dt(cycle["start_date"]).date()
-        day_no = max(1, min(7, lm2scoring.day_no_for(start_d, vn_today())))
+        day_no = max(1, min(7, lm2scoring.day_no_for(start_d, _today_for(student))))
         cycle_text = _t("vi", "lm2.teacher.student_cycle", knot=_knot_label(cycle.get("knot") or ""),
                         day=day_no, status=cycle.get("status") or "active")
     text = _t(
@@ -1469,7 +1500,7 @@ def _handle_command(uid: int, chat_id: int, tg_user: dict, text: str) -> None:
         if not lm2db.allow_action(uid, "note", 1):
             tg.send_msg(chat_id, _t(lang, "lm2.err.rate_limited"))
             return
-        target = vn_today() - timedelta(days=1)
+        target = _today_for(student) - timedelta(days=1)
         cycle = lm2db.active_cycle(uid) or lm2db.open_cycle(uid)
         cycle_id = int(cycle["id"]) if cycle else None
         day_no = None
@@ -1484,6 +1515,55 @@ def _handle_command(uid: int, chat_id: int, tg_user: dict, text: str) -> None:
         if assignment:
             lm2db.enqueue_daily_record(int(assignment["class_id"]), uid, target)
         tg.send_msg(chat_id, _t(lang, "lm2.notes.late_saved"), keyboard=_home_kb(lang))
+        return
+    if cmd == "/nextday":
+        if not is_student:
+            tg.send_msg(chat_id, _t("vi", "lm2.err.no_student"), keyboard=_home_kb("vi"))
+            return
+        lang = _lang_of(student)
+        if not _is_demo_student(student):
+            tg.send_msg(chat_id, _t(lang, "lm2.demo.only"), keyboard=_home_kb(lang))
+            return
+        old_offset = lm2db.demo_offset(uid)
+        old_today = vn_today() + timedelta(days=old_offset)
+        lm2db.set_demo_offset(uid, old_offset + 1)
+        student = lm2db.get_student(uid) or student
+        new_today = _today_for(student)
+        old_asg = lm2db.today_assignment(uid, old_today)
+        if old_asg and not lm2db.day_status(uid, old_today):
+            if lm2db.close_day_unconfirmed(old_asg):
+                lm2db.enqueue_daily_record(int(old_asg["class_id"]), uid, old_today)
+        cycle = lm2db.active_cycle(uid)
+        if cycle:
+            start_d = vn_dt(cycle["start_date"]).date()
+            day_no = lm2scoring.day_no_for(start_d, new_today)
+            if day_no <= 7:
+                assignment = _ensure_assignment(uid, new_today)
+                if assignment:
+                    text, kb = _daily_message(assignment, lang)
+                    tg.send_msg(chat_id, _t(lang, "lm2.demo.advanced", day=day_no) + "\n\n" + text, keyboard=kb)
+                else:
+                    tg.send_msg(chat_id, _t(lang, "lm2.demo.no_cycle"), keyboard=_home_kb(lang))
+                return
+            _finalize_demo_cycle(uid, chat_id, student, cycle)
+            return
+        open_cycle = lm2db.open_cycle(uid)
+        if open_cycle and open_cycle.get("status") == "awaiting_next":
+            if student.get("next_knot"):
+                res = lm2db.rpc("lm2_rpc_start_cycle", {
+                    "p_user_id": uid, "p_knot": student["next_knot"],
+                    "p_start_date": new_today.isoformat(),
+                })
+                if res.get("ok"):
+                    lm2db.save_student(uid, {"next_knot": None, "knot": student["next_knot"]})
+                    assignment = _ensure_assignment(uid, new_today)
+                    if assignment:
+                        text, kb = _daily_message(assignment, lang)
+                        tg.send_msg(chat_id, _t(lang, "lm2.demo.advanced", day=1) + "\n\n" + text, keyboard=kb)
+                        return
+            tg.send_msg(chat_id, _t(lang, "lm2.daily.awaiting"), keyboard=_awaiting_kb(lang))
+            return
+        tg.send_msg(chat_id, _t(lang, "lm2.demo.no_cycle"), keyboard=_home_kb(lang))
         return
     if cmd == "/settings":
         if is_student:
@@ -1708,7 +1788,7 @@ def _student_callback(uid: int, chat_id: int, msg_id: int | None, cb_id: str, pa
         return
     if head == "tick_open":
         tg.answer_cb(cb_id, "")
-        show_tick(uid, chat_id, vn_today(), msg_id)
+        show_tick(uid, chat_id, _today_for(student), msg_id)
         return
     if head == "progress":
         tg.answer_cb(cb_id, "")
@@ -1770,7 +1850,7 @@ def _student_callback(uid: int, chat_id: int, msg_id: int | None, cb_id: str, pa
         return
     if head == "tick" and len(parts) >= 2:
         d = _parse_date_input(parts[1])
-        if not d or d != vn_today():
+        if not d or d != _today_for(student):
             tg.answer_cb(cb_id, _t(lang, "lm2.tick.date_closed"), alert=True)
             return
         tg.answer_cb(cb_id, "")

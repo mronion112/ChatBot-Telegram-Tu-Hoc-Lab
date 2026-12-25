@@ -6,7 +6,7 @@
 python3 -m unittest discover -s tests -v
 ```
 
-Kết quả: **64 tests OK**.
+Kết quả: **69 tests OK**.
 
 | File | Nội dung |
 |---|---|
@@ -17,6 +17,7 @@ Kết quả: **64 tests OK**.
 | `tests/test_bot_keyboards.py` | Keyboard học viên/giáo viên, callback data ≤ 64 bytes, nút mở tick `tick\|date` vs toggle `t\|date\|task`, `nk\|knot`, ngày chu kỳ kế tiếp, parse ngày, format toàn bộ template `lm2.*`, nút chuyển chế độ |
 | `tests/test_roles.py` | Giáo viên `/start`/lệnh học sinh dùng luồng học sinh; lệnh+nút giáo viên vẫn check quyền; `home_s`/`home_t`/`student_open`/`teacher_open`/legacy `home` routing; `/menu` ưu tiên dashboard học sinh nếu đã onboarding; plain text giáo viên+student lưu ghi chú |
 | `tests/test_http_routing.py` | Phân loại `/api/admin`, `/api/cron`, `?cron=1`, `home`/Telegram POST, path bị rewrite; handle_admin (HTML/config/auth/dispatch/lỗi); handle_cron (503/401/seed/run/lỗi) |
+| `tests/test_demo_nextday.py` | `_today_for` theo offset; `/nextday` từ chối non-demo; demo Day1→Day2 tạo assignment + gửi daily; Day7→`_finalize_demo_cycle`; tổng kết Day7 + nút chọn knot |
 | `tests/test_sheets_logic.py` | Range quote tên tab, cấu trúc request format light (header/banding/filter/width/conditional status), tạo tab mới vs tab trống vs tab custom (không ghi đè), không re-apply design khi flag true, dedup sync theo Record Key (batch update/append) |
 | `tests/test_timezone_no_ai.py` | Biên ngày GMT+7 (23:59 / 00:00 UTC), fallback i18n vi, grep audit không import/call AI trong workflow mới & entrypoints |
 
@@ -39,6 +40,8 @@ Kết quả: **64 tests OK**.
   - Diag: `supabase_url_set/secret/publishable: true`, `admin_ids_count: 2`, `lm2_tables: "ok"`, **`google_service_json_set: false`, `google_spreadsheet_id_set: false`, `google_configured: false`**, `super_admin_emails_count: 0`, `webhook_secret_set: false`.
 - Đọc Supabase bằng publishable key (trước RLS): 9 bảng `lm2_*` đều **0 rows** (migration đã chạy, chưa seed) và **anon đọc được tất cả** → đã bổ sung RLS lockdown vào `sql/little_mary_v2.sql`.
 - RLS đã test trên Postgres 16 tạm (giả lập role `anon`, `authenticated`, `service_role BYPASSRLS`): 27 bảng bật RLS; `anon` đọc bảng bị `insufficient_privilege` và gọi RPC bị chặn; `service_role` đọc bảng + gọi RPC OK.
+- Demo `/nextday` RPC đã test trên Postgres 16 tạm: không offset → `date_closed`; có `demo:offset:<uid>=1` → `lm2_rpc_confirm_day`/`lm2_rpc_mark_rest` chấp nhận ngày `today+1` và ghi status đúng.
+- Lớp demo `Class Demo` (id 4) đã tạo trong Supabase + tab `Class Demo` trong Google Sheets (sync ready, design applied), gán 2 ADMIN_IDS làm giáo viên, lưu `demo:class_id`.
 - Việc còn phải làm trên production: chạy lại `sql/little_mary_v2.sql` (để áp RLS), thêm `GOOGLE_SERVICE_ACCOUNT_JSON` + `GOOGLE_SPREADSHEET_ID` trên Vercel Production → Redeploy, tạo Supabase Auth user + `lm2_admins`/`SUPER_ADMIN_EMAILS`, rồi trigger `seed_all` (nút admin/curl CRON_SECRET) + chạy `/api/cron` để sync Sheets; tùy chọn set `TELEGRAM_WEBHOOK_SECRET` + setWebhook.
 - Chưa seed mock/ghi Sheets thật vì chưa có `CRON_SECRET`/admin Auth token trong workspace.
 

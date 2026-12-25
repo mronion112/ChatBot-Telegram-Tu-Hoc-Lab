@@ -544,7 +544,7 @@ def process_outbox(limit: int = 150, deadline_monotonic: float | None = None) ->
 
 def compute_dashboard_payload(local_date) -> dict:
     """Tong hop so lieu deterministic tu Supabase cho Dashboard."""
-    classes = lm2db.active_classes()
+    classes = [c for c in lm2db.active_classes() if not lm2db.is_demo_class(c)]
     class_rows = []
     top_rows = []
     totals = {"classes": len(classes), "students": 0, "active_today": 0, "rest_today": 0,
