@@ -3,7 +3,7 @@ import random
 import re
 from datetime import date, datetime, timedelta
 
-from . import content, lm2db, lm2report, lm2scoring, tg
+from . import content, lm2db, lm2report, lm2scoring, lm2sheets, tg
 from .core import log_event, utc_iso, vn_dt, vn_today
 from .i18n import t
 
@@ -64,6 +64,17 @@ def _today_for(student: dict | None) -> date:
 def _is_demo_student(student: dict | None) -> bool:
     uid = int((student or {}).get("user_id") or 0)
     return bool(uid and lm2db.is_demo_student(uid))
+
+
+def _sync_demo_sheets(uid: int) -> None:
+    if not uid:
+        return
+    try:
+        if lm2db.is_demo_student(uid):
+            res = lm2sheets.process_outbox(limit=50)
+            log_event("lm2_demo_sheet_sync", user_id=uid, result=res)
+    except Exception as exc:
+        log_event("lm2_demo_sheet_sync_error", user_id=uid, error=str(exc))
 
 
 def _knot_label(key: str) -> str:
@@ -138,6 +149,8 @@ def _enqueue_register_log(event: dict, student: dict | None, old_class_name: str
         "register_log",
         {"values": values},
     )
+    if student:
+        _sync_demo_sheets(int(student.get("user_id") or 0))
 
 
 def _log_profile_event(uid: int, student_after: dict, actor_label: str, meta: dict) -> None:
@@ -445,6 +458,7 @@ def _enqueue_daily_if_exists(uid: int, local_date: date) -> None:
     assignment = lm2db.today_assignment(uid, local_date)
     if assignment:
         lm2db.enqueue_daily_record(int(assignment["class_id"]), uid, local_date)
+        _sync_demo_sheets(uid)
 
 
 def _send_badge_congrats(uid: int, lang: str, newly: list[dict]) -> None:
@@ -1078,12 +1092,16 @@ def _day7_choose(uid: int, chat_id: int, msg_id: int | None, cb_id: str, knot: s
 def _finalize_demo_cycle(uid: int, chat_id: int, student: dict, cycle: dict) -> None:
     lang = _lang_of(student)
     start_d = vn_dt(cycle["start_date"]).date()
+    enqueued = False
     for day in range(1, 8):
         d = start_d + timedelta(days=day - 1)
         asg = lm2db.today_assignment(uid, d)
         if asg and not lm2db.day_status(uid, d):
             if lm2db.close_day_unconfirmed(asg):
                 lm2db.enqueue_daily_record(int(asg["class_id"]), uid, d)
+                enqueued = True
+    if enqueued:
+        _sync_demo_sheets(uid)
     statuses = lm2db.cycle_statuses(int(cycle["id"]))
     total = lm2db.points_total(uid)
     streak = lm2db.streak_state(uid)
@@ -1533,6 +1551,7 @@ def _handle_command(uid: int, chat_id: int, tg_user: dict, text: str) -> None:
         if old_asg and not lm2db.day_status(uid, old_today):
             if lm2db.close_day_unconfirmed(old_asg):
                 lm2db.enqueue_daily_record(int(old_asg["class_id"]), uid, old_today)
+                _sync_demo_sheets(uid)
         cycle = lm2db.active_cycle(uid)
         if cycle:
             start_d = vn_dt(cycle["start_date"]).date()

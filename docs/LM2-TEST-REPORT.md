@@ -6,7 +6,7 @@
 python3 -m unittest discover -s tests -v
 ```
 
-Kết quả: **69 tests OK**.
+Kết quả: **72 tests OK**.
 
 | File | Nội dung |
 |---|---|
@@ -17,7 +17,7 @@ Kết quả: **69 tests OK**.
 | `tests/test_bot_keyboards.py` | Keyboard học viên/giáo viên, callback data ≤ 64 bytes, nút mở tick `tick\|date` vs toggle `t\|date\|task`, `nk\|knot`, ngày chu kỳ kế tiếp, parse ngày, format toàn bộ template `lm2.*`, nút chuyển chế độ |
 | `tests/test_roles.py` | Giáo viên `/start`/lệnh học sinh dùng luồng học sinh; lệnh+nút giáo viên vẫn check quyền; `home_s`/`home_t`/`student_open`/`teacher_open`/legacy `home` routing; `/menu` ưu tiên dashboard học sinh nếu đã onboarding; plain text giáo viên+student lưu ghi chú |
 | `tests/test_http_routing.py` | Phân loại `/api/admin`, `/api/cron`, `?cron=1`, `home`/Telegram POST, path bị rewrite; handle_admin (HTML/config/auth/dispatch/lỗi); handle_cron (503/401/seed/run/lỗi) |
-| `tests/test_demo_nextday.py` | `_today_for` theo offset; `/nextday` từ chối non-demo; demo Day1→Day2 tạo assignment + gửi daily; Day7→`_finalize_demo_cycle`; tổng kết Day7 + nút chọn knot |
+| `tests/test_demo_nextday.py` | `_today_for` theo offset; `/nextday` từ chối non-demo; demo Day1→Day2 tạo assignment + gửi daily; Day7→`_finalize_demo_cycle`; tổng kết Day7 + nút chọn knot; `_sync_demo_sheets` chỉ sync demo, nuốt lỗi Google; `_enqueue_daily_if_exists` gọi sync demo |
 | `tests/test_sheets_logic.py` | Range quote tên tab, cấu trúc request format light (header/banding/filter/width/conditional status), tạo tab mới vs tab trống vs tab custom (không ghi đè), không re-apply design khi flag true, dedup sync theo Record Key (batch update/append) |
 | `tests/test_timezone_no_ai.py` | Biên ngày GMT+7 (23:59 / 00:00 UTC), fallback i18n vi, grep audit không import/call AI trong workflow mới & entrypoints |
 

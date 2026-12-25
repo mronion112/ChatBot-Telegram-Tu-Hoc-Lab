@@ -22,6 +22,7 @@ Lệnh: `/menu` `/today` `/progress` `/streak` `/vocab` `/settings` `/help`.
 - Làm task như bình thường: `/today` → tick → Xác nhận.
 - Gõ `/nextday` để chuyển sang ngày thử nghiệm kế tiếp (Day 2, 3, ... 7) ngay lập tức. Hết Day 7 bot gửi tổng kết và nút chọn nút thắt cho chu kỳ tiếp theo.
 - `/nextday` chỉ hoạt động với học viên đang ở lớp demo; lớp thật không bị ảnh hưởng.
+- Tab `Class Demo` cập nhật Google Sheets **ngay** sau khi đăng ký/xác nhận/nghỉ/ghi chú/vocab/`/nextday` (sync inline chỉ cho lớp demo).
 
 ## Giáo viên
 

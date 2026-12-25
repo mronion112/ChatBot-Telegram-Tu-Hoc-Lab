@@ -59,6 +59,32 @@ class TestDemoNextday(unittest.TestCase):
             lm2bot._handle_command(100, 100, {"id": 100}, "/nextday")
         fin.assert_called_once_with(100, 100, student, cycle)
 
+    def test_sync_demo_sheets_only_demo(self):
+        with patch.object(lm2bot.lm2db, "is_demo_student", return_value=True), \
+             patch.object(lm2bot.lm2sheets, "process_outbox", return_value={"processed": 1}) as proc, \
+             patch.object(lm2bot, "log_event"):
+            lm2bot._sync_demo_sheets(100)
+        proc.assert_called_once_with(limit=50)
+        with patch.object(lm2bot.lm2db, "is_demo_student", return_value=False), \
+             patch.object(lm2bot.lm2sheets, "process_outbox") as proc2:
+            lm2bot._sync_demo_sheets(101)
+        proc2.assert_not_called()
+
+    def test_sync_demo_sheets_swallows_errors(self):
+        with patch.object(lm2bot.lm2db, "is_demo_student", return_value=True), \
+             patch.object(lm2bot.lm2sheets, "process_outbox", side_effect=RuntimeError("google down")), \
+             patch.object(lm2bot, "log_event") as log:
+            lm2bot._sync_demo_sheets(100)
+        log.assert_called_once()
+
+    def test_enqueue_daily_syncs_demo(self):
+        with patch.object(lm2bot.lm2db, "today_assignment", return_value={"class_id": 4}), \
+             patch.object(lm2bot.lm2db, "enqueue_daily_record") as enq, \
+             patch.object(lm2bot, "_sync_demo_sheets") as sync:
+            lm2bot._enqueue_daily_if_exists(100, vn_today())
+        enq.assert_called_once()
+        sync.assert_called_once_with(100)
+
     def test_finalize_demo_cycle(self):
         today = vn_today()
         student = {"user_id": 100, "display_name": "Demo", "lang": "vi"}
